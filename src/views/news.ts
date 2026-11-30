@@ -1,7 +1,6 @@
 /** The News Leaderboard: the biggest stories per topic, ranked by coverage, Hacker News, Reddit, search trends and Wikipedia readers. */
 import { SIGNAL_INFO, type SignalMeta } from '../../functions/_shared/newsBoard';
 import {
-  DEFAULT_TOPIC,
   TOPICS,
   boardKey,
   boardState,
@@ -11,7 +10,6 @@ import {
   markRead,
   readIds,
   topicFrom,
-  yesterdayEt,
   type BoardName,
   type BoardResponse,
   type BoardStory,
@@ -19,7 +17,7 @@ import {
 } from '../data/newsboard';
 import { pref, setPref } from '../data/user';
 import { frame, html, on, raw, reducedMotion, render } from '../lib/dom';
-import { ago, clock, until } from '../lib/format';
+import { ago } from '../lib/format';
 import { icon } from '../lib/icons';
 import { count, geoName, hasUnreadTop, isHot, movement, progress, subName, traffic, updatedText, type Move } from '../lib/leaderboard';
 import { poll } from '../lib/poll';
@@ -29,19 +27,23 @@ import type { View } from '../router';
 import { mountHeadlines } from './parts/headlines';
 import { artHtml, mediaHtml } from './parts/storymedia';
 
-type UiBoard = 'live' | 'today' | 'yesterday';
+type UiBoard = 'live' | 'week' | 'month';
 type Topic = TopicId | 'all';
 
 const UI_BOARDS: { id: UiBoard; label: string }[] = [
-  { id: 'live', label: 'Live now' },
-  { id: 'today', label: 'Released today' },
-  { id: 'yesterday', label: 'Yesterday’s top 10' },
+  { id: 'live', label: 'Past Day' },
+  { id: 'week', label: 'Past Week' },
+  { id: 'month', label: 'Past Month' },
 ];
+
+const BOARD_ABOUT: Record<UiBoard, string> = {
+  live: 'the past day',
+  week: 'the past week',
+  month: 'the past month',
+};
 
 const labelOf = (id: TopicId): string => TOPICS.find((t) => t.id === id)!.label;
 const shortOf = (id: TopicId): string => TOPICS.find((t) => t.id === id)!.short;
-const dayLabel = (date: string): string =>
-  new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(Date.parse(`${date}T00:00:00Z`));
 const ms = (iso: string | null | undefined): number | null => {
   const t = iso ? Date.parse(iso) : NaN;
   return Number.isFinite(t) ? t : null;
@@ -52,7 +54,7 @@ function readUrl(): { topic: Topic; board: UiBoard; latest: boolean } {
   const rawTopic = q.get('topic');
   const topic: Topic = rawTopic === 'all' ? 'all' : (topicFrom(rawTopic) ?? (pref('nb.topic', 'all') === 'all' ? 'all' : (topicFrom(pref('nb.topic', 'all')) ?? 'all')));
   const asked = q.get('board') ?? pref('nb.board', 'live');
-  const board: UiBoard = asked === 'today' || asked === 'yesterday' ? asked : 'live';
+  const board: UiBoard = asked === 'week' || asked === 'month' ? asked : 'live';
   return { topic, board, latest: q.get('view') === 'latest' };
 }
 
@@ -62,7 +64,6 @@ export const newsView: View = {
     const first = readUrl();
     let topic: Topic = first.topic;
     let board: UiBoard = first.board;
-    let picked: string | null = null;
     let latestOpen = first.latest;
     const expanded = new Set<string>();
     let listKey = '';
@@ -71,7 +72,7 @@ export const newsView: View = {
     el.innerHTML = `<div class="page-head">
         <div>
           <h1>News Leaderboard</h1>
-          <p>The stories getting the most coverage and engagement right now, ranked.</p>
+          <p>The biggest stories of the past day, week or month, ranked by how many outlets covered them and how fresh they are.</p>
           <div class="nb-live"><span class="nb-pulse" data-pulse aria-hidden="true"></span><span data-updated>Loading…</span><button type="button" class="btn btn-ghost btn-sm" data-act="how">${icon.info(14)} How ranking works</button></div>
         </div>
       </div>
@@ -88,14 +89,11 @@ export const newsView: View = {
     const $ = <T extends HTMLElement>(sel: string): T => el.querySelector<T>(sel)!;
 
     /* ── what to fetch ── */
-    const spec = (): { board: BoardName; date: string | null } =>
-      board === 'yesterday' && picked ? { board: 'day', date: picked } : { board, date: null };
+    const spec = (): { board: BoardName; date: string | null } => ({ board, date: null });
     const stateOf = (t: TopicId) => {
       const s = spec();
       return boardState(t, s.board, s.date);
     };
-    const daysTopic = (): TopicId => (topic === 'all' ? DEFAULT_TOPIC : topic);
-    const daysState = () => boardState(daysTopic(), 'day', yesterdayEt());
     const visibleTopics = (): TopicId[] => TOPICS.map((t) => t.id);
 
     function loadAll(force = false): void {
@@ -103,8 +101,6 @@ export const newsView: View = {
       // The topic in view first, then the rest (they feed the tab dots and the front page).
       const order = topic === 'all' ? visibleTopics() : [topic, ...visibleTopics().filter((t) => t !== topic)];
       order.forEach((t, i) => (i === 0 ? void loadBoard(t, s.board, s.date, force) : void setTimeout(() => void loadBoard(t, s.board, s.date, force), topic === 'all' ? 0 : 600)));
-      if (topic === 'all' && board !== 'live') visibleTopics().forEach((t) => void loadBoard(t, 'live')); // the hero is always a live story
-      if (board === 'yesterday') void loadBoard(daysTopic(), 'day', yesterdayEt(), force);
     }
 
     /** Data to describe the page with (status line, signals): the topic in view, or the first one that has loaded. */
@@ -180,7 +176,7 @@ export const newsView: View = {
         <div class="nb-main">
           <h3 class="nb-title"><a href="${s.link}" target="_blank" rel="noopener noreferrer" data-open="${s.id}">${s.title}</a></h3>
           <div class="nb-meta"><span class="nb-src">${s.source}</span>${raw(when ? html`<span>${ago(when)}</span>` : '')}${raw(hot ? '<span class="tag tag-warn nb-hot">🔥 Hot</span>' : '')}${raw(isRead ? '<span class="tag nb-readtag">Read</span>' : '')}</div>
-          <div class="nb-heat${hot ? ' is-hot' : ''}"><span class="nb-bar" role="meter" aria-label="Heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s.heat}"><i style="width:${s.heat}%"></i></span><b class="num">${s.heat}</b></div>
+          <div class="nb-heat${hot ? ' is-hot' : ''}"><span class="nb-bar" role="meter" aria-label="Attention score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s.heat}"><i style="width:${s.heat}%"></i></span><b class="num">${s.heat}</b></div>
           <div class="nb-chips">${raw(chips(s))}</div>
           ${raw(more)}
         </div>
@@ -195,8 +191,8 @@ export const newsView: View = {
       `<ol class="nb-list" aria-hidden="true">${Array.from({ length: n }, () => `<li class="nb-row is-loading"><div class="nb-rank"><span class="nb-num sk">0</span></div><span class="nb-media sz-m nb-pic sk"></span><div class="nb-main"><h3 class="nb-title"><span class="sk">A headline is loading in this spot right now</span></h3><div class="nb-meta"><span class="sk">Source name · 3h ago</span></div><div class="nb-heat"><span class="sk nb-skbar"></span></div></div></li>`).join('')}</ol>`;
 
     function emptyText(): string {
-      if (board === 'today') return 'The noon check hasn’t run yet today. The early look appears here once the first stories are in, and locks at noon New York time.';
-      if (board === 'yesterday') return 'No ranking stored for this day yet. The final top 10 is saved when the day’s sweep finishes overnight.';
+      if (board === 'week') return 'No stories are stored for the past week yet. The first daily snapshots will fill this board, and it grows over the next few days.';
+      if (board === 'month') return 'No stories are stored for the past month yet. Daily snapshots fill this board over time.';
       return 'No ranking yet for this topic. Check back in a few minutes.';
     }
     const emptyHtml = (): string => html`<div class="nb-empty card"><p>${emptyText()}</p><button type="button" class="btn btn-outline btn-sm" data-act="retry">${raw(icon.refresh(14))} Check again</button></div>`;
@@ -221,17 +217,17 @@ export const newsView: View = {
     function hero(): string {
       let best: { s: BoardStory; t: TopicId } | null = null;
       for (const t of visibleTopics()) {
-        const d = boardState(t, 'live')?.data;
+        const d = stateOf(t)?.data;
         for (const s of d?.stories ?? []) if (!best || s.score > best.s.score) best = { s, t };
       }
       if (!best) {
-        return `<div class="nb-hero card is-loading" aria-hidden="true"><div class="nb-hero-body"><span class="sk">Biggest story right now</span><span class="sk nb-sk-h">A big headline is loading in this spot</span><span class="sk">Source · 2h ago</span></div><span class="nb-media sz-l nb-hero-media sk"></span></div>`;
+        return `<div class="nb-hero card is-loading" aria-hidden="true"><div class="nb-hero-body"><span class="sk">Biggest story ${BOARD_ABOUT[board]}</span><span class="sk nb-sk-h">A big headline is loading in this spot</span><span class="sk">Source · 2h ago</span></div><span class="nb-media sz-l nb-hero-media sk"></span></div>`;
       }
       const { s, t } = best;
       const when = ms(s.publishedAt);
       return html`<div class="nb-hero card">
         <div class="nb-hero-body">
-          <p class="nb-kicker">${raw(icon.flame(14))} Biggest story right now <span class="tag">${labelOf(t)}</span></p>
+          <p class="nb-kicker">${raw(icon.flame(14))} Biggest story ${BOARD_ABOUT[board]} <span class="tag">${labelOf(t)}</span></p>
           <h2><a href="${s.link}" target="_blank" rel="noopener noreferrer" data-open="${s.id}">${s.title}</a></h2>
           ${raw(s.summary ? html`<p class="nb-sum">${s.summary}</p>` : '')}
           <div class="nb-meta"><span class="nb-src">${s.source}</span>${raw(when ? html`<span>${ago(when)}</span>` : '')}</div>
@@ -261,7 +257,7 @@ export const newsView: View = {
         top = mediaHtml({ image: one!.image, title: one!.title, topic: t, source: one!.source, size: 'm', link: one!.link, id: one!.id, className: 'nb-card-media' });
         inner = html`<div class="nb-lead${read.has(one!.id) ? ' is-read' : ''}">
             <h4><a href="${one!.link}" target="_blank" rel="noopener noreferrer" data-open="${one!.id}">${one!.title}</a></h4>
-            <div class="nb-meta"><span class="nb-src">${one!.source}</span>${raw(miniMove(one!, st))}<span class="nb-minheat" title="Heat ${one!.heat} of 100"><span class="nb-bar"><i style="width:${one!.heat}%"></i></span><b class="num">${one!.heat}</b></span></div>
+            <div class="nb-meta"><span class="nb-src">${one!.source}</span>${raw(miniMove(one!, st))}<span class="nb-chip">${one!.signals.outlets || one!.outlets.length || 1} ${(one!.signals.outlets || one!.outlets.length || 1) === 1 ? 'outlet' : 'outlets'}</span><span class="nb-minheat" title="Attention score ${one!.heat} of 100"><span class="nb-bar"><i style="width:${one!.heat}%"></i></span><b class="num">${one!.heat}</b></span></div>
           </div>
           <ol class="nb-mini" start="2">${raw(
             rest
@@ -313,37 +309,21 @@ export const newsView: View = {
         $('[data-boards]'),
         UI_BOARDS.map((b) => html`<button type="button" class="seg-btn${b.id === board ? ' is-on' : ''}" aria-pressed="${b.id === board}" data-board="${b.id}">${b.label}</button>`).join(''),
       );
-      // Previous days (yesterday board only).
-      let picker = '';
-      if (board === 'yesterday') {
-        const y = yesterdayEt();
-        const days = (daysState()?.data?.days ?? []).filter((d) => d < y).sort().reverse();
-        if (days.length) {
-          picker = html`<label class="nb-pick"><span>Previous days</span><select class="input" data-days aria-label="Previous days"><option value="">Yesterday (${dayLabel(y)})</option>${raw(days.map((d) => html`<option value="${d}"${d === picked ? ' selected' : ''}>${dayLabel(d)}</option>`).join(''))}</select></label>`;
-        }
-      }
-      render($('[data-days-slot]'), picker);
+      render($('[data-days-slot]'), '');
     }
 
     function paintStatus(): void {
       const d = head();
       const now = Date.now();
       let text = '';
-      if (board === 'live') text = 'Rolling last 24 hours · refreshes every few minutes';
-      else if (d && d.status !== 'empty') {
-        if (board === 'today') {
-          const next = ms(d.nextUpdateAt);
-          const locked = ms(d.lockedAt);
-          if (d.status === 'final') text = locked ? `Locked at ${clock(locked)}` : 'Locked at the noon check';
-          else text = next && next > now ? `Early look · locks at the noon check in ${until(next - now)}` : 'Early look · locking at the noon check now';
-        } else if (d.status === 'final') text = `Final ranking for ${dayLabel(d.date)}`;
-        else text = 'Provisional: the full sweep finishes overnight';
-      } else if (board === 'yesterday' && picked) text = `Ranking for ${dayLabel(picked)}`;
+      if (board === 'live') text = 'Past day · last 24 hours, with the previous two days filled in when a topic is quiet · refreshes every few minutes';
+      else if (board === 'week') text = 'Past week · ranked by coverage across outlets and how long each story stayed big';
+      else if (board === 'month') text = 'Past month · ranked by coverage across outlets and how long each story stayed big';
       render($('[data-status]'), html`${text}`);
       // The "updated" indicator.
       const at = ms(d?.generatedAt);
       render($('[data-updated]'), html`${at ? updatedText(at, now) : 'Loading…'}`);
-      $('[data-pulse]').classList.toggle('is-live', board === 'live' && !!at);
+      $('[data-pulse]').classList.toggle('is-live', !!at);
     }
 
     function paintProgress(): void {
@@ -361,7 +341,7 @@ export const newsView: View = {
 
     function paintBody(animate = false): void {
       const box = $('[data-body]');
-      const key = `${topic}|${board}|${picked ?? ''}`;
+      const key = `${topic}|${board}`;
       const sameList = animate && key === listKey && topic !== 'all';
       listKey = key;
       const before = new Map<string, { top: number; rank: number }>();
@@ -436,7 +416,7 @@ export const newsView: View = {
       const o = openOverlay({ kind: 'dialog', label: 'How ranking works', focus: '[data-close]' });
       o.panel.classList.add('nb-how');
       o.panel.innerHTML = html`<h2>How ranking works</h2>
-        <p>Real click counts aren’t public, so stories are ranked by what is public: how many outlets ran the story, Hacker News and Reddit engagement, Google search trends in the US, UK, India, Canada and Australia, and how many people read the matching Wikipedia article. The more signals a story shows up in, the hotter it is. Heat runs from 0 to 100 against the top story of its board.</p>
+        <p>Real click counts aren’t public, so stories are ranked by what is public, with coverage first: how many different outlets ran the story, then freshness, then Hacker News and Reddit engagement, Google search trends in the US, UK, India, Canada and Australia, and Wikipedia readers. Heat is an absolute 0–100 score (five outlets plus a solid Hacker News thread is a full 100), not a percentage of the #1 story, so a lone article is not marked 100 just because nothing else is on the board. The Past Week and Past Month boards also give a boost to stories that stayed big across several days.</p>
         <ul class="nb-signals">${raw(sigs.map((s) => html`<li class="${s.ok ? 'ok' : 'off'}"><span class="nb-sig-mark" aria-hidden="true">${s.ok ? '✓' : '✕'}</span><div><b>${s.label}</b><span class="sr-only">${s.ok ? ' (working now)' : ' (unavailable right now)'}</span><p>${s.about}</p>${raw(!s.ok && s.error ? html`<p class="nb-sig-err faint">${s.error}</p>` : '')}</div></li>`).join(''))}</ul>
         <p class="faint">A signal marked ✕ could not be reached on the last update, and rankings fall back on the others.</p>
         <button type="button" class="btn btn-primary btn-sm" data-close>Got it</button>`;
@@ -465,7 +445,6 @@ export const newsView: View = {
       if (next.topic !== undefined) topic = next.topic;
       if (next.board !== undefined && next.board !== board) {
         board = next.board;
-        picked = null;
       }
       setPref('nb.topic', topic);
       setPref('nb.board', board);
@@ -485,11 +464,6 @@ export const newsView: View = {
         if (fromCard) window.scrollTo({ top: 0 });
       }),
       on(el, 'click', '[data-board]', (_e, t) => choose({ board: t.dataset.board as UiBoard })),
-      on(el, 'change', '[data-days]', (_e, t) => {
-        picked = (t as HTMLSelectElement).value || null;
-        loadAll();
-        paintAll();
-      }),
       on(el, 'click', '[data-act="expand"]', (_e, t) => {
         const id = t.dataset.id!;
         if (!expanded.delete(id)) expanded.add(id);
@@ -520,7 +494,6 @@ export const newsView: View = {
       for (const t of visibleTopics()) {
         if (!isFresh(boardState(t, s.board, s.date))) void loadBoard(t, s.board, s.date);
       }
-      if (board === 'yesterday') void loadBoard(daysTopic(), 'day', yesterdayEt());
     }, 60_000, 60_000);
     scope.add(() => poller.stop());
     // Keeps "Updated 3 min ago" and the countdown ticking.

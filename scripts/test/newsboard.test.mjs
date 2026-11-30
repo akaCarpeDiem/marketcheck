@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import {
   SCORE, addDays, baseScore, canonicalUrl, clusterPool, coverageScore, buildCandidates, dayScore, etDate, etHour, etWallToMs, finalKey,
-  accKey, noonKey, daysKey, liveScore, matchPosts, matchTrends, nextEtMidnight, nextEtNoon, parseHn, parseReddit, parseTraffic, parseTrendsRss,
-  recordSweep, sameStory, storyId, tokenize, TIMING, matchWiki, parseWikiTop, wikiScore, resetRedditToken, REDDIT_NO_KEY_ERROR,
+  accKey, noonKey, daysKey, heatOf, HEAT_REFERENCE, liveScore, matchPosts, matchTrends, mergeRangeStories, nextEtMidnight, nextEtNoon, parseHn, parseReddit, parseTraffic, parseTrendsRss,
+  rangeScore, recordSweep, sameStory, storyId, tokenize, TIMING, matchWiki, parseWikiTop, wikiScore, resetRedditToken, REDDIT_NO_KEY_ERROR,
 } from '../../functions/_shared/newsBoard.ts';
 import { handleNewsBoard } from '../../functions/api/newsboard.ts';
 import { TOPIC_IDS } from '../../functions/_shared/newsTopics.ts';
@@ -307,7 +307,7 @@ const ask = async (query, { kv, now = NOW, fetchFn, ns, env } = {}) => {
   // The sweep wrote the accumulator once, and (it is past noon) the noon snapshot.
   assert.ok(kv.m.has(accKey('2026-06-15', 'markets')));
   assert.ok(kv.m.has(noonKey('2026-06-15', 'markets')), 'noon freeze on a request after 12:00 ET');
-  assert.ok(kv.puts.every(([, o]) => o.expirationTtl === 14 * 86400));
+  assert.ok(kv.puts.every(([, o]) => o.expirationTtl === 40 * 86400));
   const noonSnap = JSON.parse(kv.m.get(noonKey('2026-06-15', 'markets')));
   assert.ok(noonSnap.stories.length >= 1 && noonSnap.stories.every((s) => Date.parse(s.publishedAt) >= Date.parse('2026-06-15T04:00:00Z')), 'only stories released today');
   assert.ok(!noonSnap.stories.some((s) => s.title.startsWith('Oil')));
@@ -596,6 +596,51 @@ const ask = async (query, { kv, now = NOW, fetchFn, ns, env } = {}) => {
 for (const id of TOPIC_IDS) {
   const r = await ask(`topic=${id}&board=live`, { fetchFn: makeFetch() });
   assert.equal(r.res.status, 200, id);
+}
+
+
+/* ── absolute heat and range boards ── */
+{
+  assert.equal(heatOf(0), 0);
+  assert.equal(heatOf(HEAT_REFERENCE), 100);
+  assert.ok(heatOf(coverageScore(1)) < 40, 'a one-outlet story is not a full 100');
+  assert.ok(heatOf(coverageScore(1)) > 0);
+  const lone = heatOf(coverageScore(1));
+  const multi = heatOf(coverageScore(4));
+  assert.ok(multi > lone, 'more outlets means more heat, even when each is the only story on its board');
+  const weekish = rangeScore({ outlets: 3 }, 24, 3, 84);
+  const once = rangeScore({ outlets: 3 }, 24, 1, 84);
+  assert.ok(weekish > once, 'appearing on several days lifts a week/month score');
+}
+
+{
+  const a = { id: 'a', title: 'Fed cuts interest rates a quarter point', link: 'https://a.example/fed', source: 'NYT', image: null, summary: '', publishedAt: '2026-06-14T12:00:00.000Z', outlets: [{ source: 'NYT', title: 'Fed cuts interest rates a quarter point', link: 'https://a.example/fed', publishedAt: '2026-06-14T12:00:00.000Z' }], signals: { outlets: 1 }, sweeps: 2, firstSeenAt: '2026-06-14T12:00:00.000Z', peakRank: 1, lastRank: 1, tokens: tokenize('Fed cuts interest rates a quarter point') };
+  const b = { ...a, id: 'b', source: 'BBC', link: 'https://b.example/fed', outlets: [{ source: 'BBC', title: a.title, link: 'https://b.example/fed', publishedAt: '2026-06-13T12:00:00.000Z' }], signals: { outlets: 1 }, publishedAt: '2026-06-13T12:00:00.000Z', tokens: tokenize(a.title) };
+  const merged = mergeRangeStories([[a], [b]]);
+  assert.equal(merged.length, 1, 'the same story across two days is one row');
+  assert.equal(merged[0].daysSeen, 2);
+  assert.equal(merged[0].outlets.length, 2);
+  assert.equal(merged[0].signals.outlets, 2);
+}
+
+{
+  const kv = memKv();
+  const live = await ask('topic=markets&board=live', { kv });
+  const week = await ask('topic=markets&board=week', { kv, fetchFn: makeFetch({ pages: {} }) });
+  assert.equal(week.res.status, 200);
+  assert.equal(week.body.board, 'week');
+  assert.ok(week.body.stories.length >= 1, 'week board has stories from today and the live pool');
+  assert.equal(week.body.stories[0].rank, 1);
+  assert.ok(week.body.stories[0].signals.outlets >= 1);
+  const month = await ask('topic=markets&board=month', { kv, fetchFn: makeFetch({ pages: {} }) });
+  assert.equal(month.body.board, 'month');
+  assert.ok(month.body.stories.length >= 1);
+  assert.equal((await ask('topic=markets&board=nope-range')).res.status, 400);
+  // The week board should still put the widely covered story first when it is in the window.
+  const fed = week.body.stories.find((s) => /fed|reserve/i.test(s.title));
+  if (fed && live.body.stories[0].signals.outlets >= 6) {
+    assert.ok(fed.signals.outlets >= 2, 'week ranking still rewards coverage');
+  }
 }
 
 console.log('newsboard: all checks passed');

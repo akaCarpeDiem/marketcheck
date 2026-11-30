@@ -2,7 +2,7 @@
 // and that no topic asks for more feeds than one request is allowed to make.
 import assert from 'node:assert/strict';
 import { CONTENT_TYPES, LEGACY_TOPIC, TOPICS, TOPIC_IDS, topicFrom, topicLabel } from '../../functions/_shared/newsTopics.ts';
-import { ALL_HEADLINE_CATEGORIES, dedupeSort, getHeadlines, listFeeds, outletOf, parseFeedXml, spreadBySource } from '../../functions/_shared/rssHeadlines.ts';
+import { ALL_HEADLINE_CATEGORIES, assignTopics, dedupeSort, getHeadlines, listFeeds, outletOf, parseFeedXml, spreadBySource, storyBelongsTo } from '../../functions/_shared/rssHeadlines.ts';
 
 /* ── the ten topics, in order ── */
 assert.deepEqual(
@@ -225,6 +225,30 @@ assert.notEqual(outletOf('CNBC Markets'), outletOf('YT CNBC'), 'written stories 
   } finally {
     globalThis.fetch = realFetch;
   }
+}
+
+
+/* ── one primary topic, with a few genuine cross-beats ── */
+{
+  const ripple = assignTopics("Ripple's lending system wins enough votes to bring interest payments to XRP Ledger");
+  assert.equal(ripple.primary, 'crypto');
+  assert.ok(!ripple.topics.includes('policy'), 'a product story is not also filed as policy');
+  assert.equal(storyBelongsTo('crypto', ripple.primary ? "Ripple's lending system wins enough votes to bring interest payments to XRP Ledger" : ''), true);
+  assert.equal(storyBelongsTo('policy', "Ripple's lending system wins enough votes to bring interest payments to XRP Ledger"), false);
+
+  const sec = assignTopics('SEC sues Coinbase over unregistered securities');
+  assert.equal(sec.primary, 'crypto');
+  assert.ok(sec.topics.includes('policy'), 'an SEC crypto case belongs in both crypto and policy');
+  assert.equal(storyBelongsTo('policy', 'SEC sues Coinbase over unregistered securities'), true);
+  assert.equal(storyBelongsTo('crypto', 'SEC sues Coinbase over unregistered securities'), true);
+
+  const fed = assignTopics('Federal Reserve cuts interest rates by a quarter point');
+  assert.ok(fed.topics.includes('markets') || fed.primary === 'markets' || fed.primary === 'policy');
+  assert.ok(storyBelongsTo('markets', 'Federal Reserve cuts interest rates by a quarter point') || storyBelongsTo('policy', 'Federal Reserve cuts interest rates by a quarter point'));
+
+  const generic = assignTopics('Something happened in the city today');
+  assert.equal(generic.primary, null);
+  assert.equal(storyBelongsTo('markets', 'Something happened in the city today'), true, 'unclassified stories stay with their feed topic');
 }
 
 console.log(`news: all checks passed (${TOPIC_IDS.map((id) => `${id} ${listFeeds(id).length}`).join(', ')})`);

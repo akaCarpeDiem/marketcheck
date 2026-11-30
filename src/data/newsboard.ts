@@ -86,7 +86,7 @@ function put(key: string, state: BoardState): void {
 export function isFresh(s: BoardState | undefined, now = Date.now()): boolean {
   if (!s || s.status === 'loading') return false;
   if (s.status === 'error' || !s.data) return now - s.at < RETRY_MS;
-  if (s.data.board === 'live') return now - s.at < LIVE_FRESH_MS;
+  if (s.data.board === 'live' || s.data.board === 'week' || s.data.board === 'month') return now - s.at < LIVE_FRESH_MS;
   const next = Date.parse(s.data.nextUpdateAt);
   // A finished day does not change; give it an hour. Anything else follows its own next update.
   if (s.data.status === 'final') return now - s.at < 60 * 60_000;
@@ -107,7 +107,7 @@ export function loadBoard(topic: TopicId, board: BoardName, date?: string | null
       const d = clean(await getJson<BoardResponse>(`/api/newsboard?${q}`, { timeout: 25_000 }));
       const prev = boards.get().get(key);
       const old = prev?.data && prev.data.status !== 'empty' && prev.data.generatedAt !== d.generatedAt ? prev.data : (prev?.previous ?? null);
-      put(key, { data: d, previous: board === 'live' ? old : null, at: Date.now(), status: 'ok' });
+      put(key, { data: d, previous: board === 'live' || board === 'week' || board === 'month' ? old : null, at: Date.now(), status: 'ok' });
     } catch {
       const prev = boards.get().get(key);
       put(key, prev?.data ? { ...prev, at: Date.now() } : { data: null, previous: null, at: Date.now(), status: 'error' });

@@ -47,7 +47,7 @@ export const TIMING = {
   wikiFreshMs: 3 * 3_600_000,
   /** At most one accumulator write per topic in this time (KV free tier: 1000 writes a day for the whole site). */
   accWriteEveryMs: 60 * 60_000,
-  kvTtlSec: 14 * 86_400,
+  kvTtlSec: 40 * 86_400,
   fetchTimeoutMs: 9_000,
   poolTimeoutMs: 25_000,
 };
@@ -60,8 +60,8 @@ export const LIMITS = {
   accOutlets: 8,
   hnWindowHours: 36,
   hnMinPoints: 15,
-  daysShown: 7,
-  daysKept: 14,
+  daysShown: 30,
+  daysKept: 40,
 };
 
 export const KV_PREFIX = 'newsboard:v1:';
@@ -129,7 +129,7 @@ export type BoardStory = {
   signals: StorySignals;
 };
 
-export type BoardName = 'live' | 'today' | 'yesterday' | 'day';
+export type BoardName = 'live' | 'today' | 'yesterday' | 'day' | 'week' | 'month';
 export type BoardStatus = 'live' | 'final' | 'provisional' | 'empty';
 
 export type BoardResponse = {
@@ -747,7 +747,9 @@ export function dayScore(s: StorySignals, sweeps: number, peakRank: number | nul
 }
 
 export const round1 = (n: number): number => Math.round(n * 10) / 10;
-export const heatOf = (score: number, top: number): number => (top > 0 ? Math.max(0, Math.round((100 * score) / top)) : 0);
+/** A "full" score: five outlets plus a solid Hacker News thread. Heat is this scale, not relative to #1, so a lone story is not 100. */
+export const HEAT_REFERENCE = coverageScore(5) + SCORE.hn * Math.log10(1 + 200);
+export const heatOf = (score: number, _top?: number): number => Math.max(0, Math.min(100, Math.round((100 * score) / HEAT_REFERENCE)));
 
 /** Larger value of each signal field. */
 export function mergeSignals(a: StorySignals, b?: StorySignals): StorySignals {
@@ -951,6 +953,65 @@ export function recordSweep(
   return { acc: { date, topic, updatedAt: nowMs, stories: stories.slice(0, LIMITS.accStories) }, written: true };
 }
 
+
+/** How many hours a story of this age should hold its score in a week or month window. */
+export function rangeScore(s: StorySignals, ageHours: number, daysSeen: number, halfLifeHours: number): number {
+  const stay = 2 * Math.log2(Math.max(1, daysSeen));
+  return (baseScore(s) + stay) * Math.pow(0.5, Math.max(0, ageHours) / Math.max(1, halfLifeHours));
+}
+
+export type RangedStory = AccStory & { daysSeen: number };
+
+/** Fold several days' stories into one list, counting how many days each story appeared. */
+export function mergeRangeStories(lists: AccStory[][]): RangedStory[] {
+  const out: RangedStory[] = [];
+  for (const list of lists) {
+    for (const s of list) {
+      if (!s || !isHttp(s.link)) continue;
+      const idx = out.findIndex((e) => e.id === s.id || sameStory(e.tokens, s.tokens) || (urlKey(e.link) !== '' && urlKey(e.link) === urlKey(s.link)));
+      if (idx < 0) {
+        out.push({ ...s, outlets: s.outlets.slice(0, LIMITS.accOutlets), daysSeen: 1 });
+        continue;
+      }
+      const prev = out[idx]!;
+      const publishedMs = [prev.publishedAt, s.publishedAt].map((x) => (x ? Date.parse(x) : NaN)).filter((n) => Number.isFinite(n));
+      const earliest = publishedMs.length ? Math.min(...publishedMs) : null;
+      out[idx] = {
+        ...prev,
+        title: s.title || prev.title,
+        link: s.link || prev.link,
+        source: s.source || prev.source,
+        image: safeImage(s.image) ?? prev.image,
+        summary: s.summary || prev.summary,
+        publishedAt: earliest != null ? iso(earliest) : (s.publishedAt ?? prev.publishedAt),
+        outlets: mergeOutlets(prev.outlets, s.outlets),
+        signals: mergeSignals(prev.signals, s.signals),
+        sweeps: prev.sweeps + s.sweeps,
+        firstSeenAt: prev.firstSeenAt ?? s.firstSeenAt,
+        peakRank: prev.peakRank != null && s.peakRank != null ? Math.min(prev.peakRank, s.peakRank) : (prev.peakRank ?? s.peakRank),
+        lastRank: s.lastRank ?? prev.lastRank,
+        tokens: s.tokens.length >= prev.tokens.length ? s.tokens : prev.tokens,
+        daysSeen: prev.daysSeen + 1,
+      };
+      out[idx]!.signals.outlets = out[idx]!.outlets.length;
+    }
+  }
+  return out;
+}
+
+export function rankRangeStories(entries: RangedStory[], nowMs: number, halfLifeHours: number, prevRanks?: Map<string, number>): BoardStory[] {
+  const scored = entries
+    .filter((e) => isHttp(e.link))
+    .map((e) => {
+      const pub = e.publishedAt ? Date.parse(e.publishedAt) : NaN;
+      const ageHours = Number.isFinite(pub) ? Math.max(0, (nowMs - pub) / 3_600_000) : 0;
+      return { e, score: rangeScore(e.signals, ageHours, e.daysSeen, halfLifeHours) };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, LIMITS.boardSize);
+  return shape(scored, prevRanks);
+}
+
 /* ── Building output ──────────────────────────────────────────────────────── */
 
 const safeImage = (u: unknown): string | null => (isHttp(u) || (typeof u === 'string' && /^\/(?!\/)/.test(u)) ? (u as string) : null);
@@ -1108,12 +1169,22 @@ async function buildBoardInner(d: BoardDeps): Promise<BoardResponse> {
   const cands = buildCandidates(clusters, sig);
   const accToday = await read<Acc>(accKey(today, topic));
 
-  /* Live ranking: stories from the last 24 hours, decayed by age. */
+  /* Past Day: last 24 hours first, then older stories from the last 72 hours if the board would be thin. */
   const dayAgo = now - 24 * 3_600_000;
-  const liveRanked = cands
-    .filter((c) => isHttp(c.cluster.lead.link) && (c.publishedMs == null || c.publishedMs >= dayAgo))
-    .map((c) => ({ c, score: liveScore(c.signals, c.publishedMs == null ? 0 : (now - c.publishedMs) / 3_600_000) }))
-    .sort((a, b) => b.score - a.score);
+  const fillAgo = now - 72 * 3_600_000;
+  const scoreCand = (c: Candidate) => liveScore(c.signals, c.publishedMs == null ? 0 : (now - c.publishedMs) / 3_600_000);
+  const inWindow = (c: Candidate, since: number) => isHttp(c.cluster.lead.link) && (c.publishedMs == null || c.publishedMs >= since);
+  const recent = cands.filter((c) => inWindow(c, dayAgo)).map((c) => ({ c, score: scoreCand(c) })).sort((a, b) => b.score - a.score);
+  const liveRanked =
+    recent.length >= LIMITS.boardSize
+      ? recent
+      : [
+          ...recent,
+          ...cands
+            .filter((c) => inWindow(c, fillAgo) && !recent.some((r) => r.c.id === c.id))
+            .map((c) => ({ c, score: scoreCand(c) }))
+            .sort((a, b) => b.score - a.score),
+        ];
   const liveCands = liveRanked.map((x) => x.c);
   const liveRankOf = new Map(liveCands.map((c, i) => [c, i + 1] as const));
 
@@ -1175,6 +1246,44 @@ async function buildBoardInner(d: BoardDeps): Promise<BoardResponse> {
     }
   }
 
+  /* Week / month: fold stored daily boards (and today's pool) into one ranking. */
+  const loadWindow = async (days: number): Promise<AccStory[][]> => {
+    const lists: AccStory[][] = [];
+    const dates: string[] = [];
+    for (let i = 0; i < days; i++) dates.push(addDays(today, -i));
+    const reads = await Promise.all(
+      dates.map(async (date) => {
+        if (date === today) return null;
+        const snap = await read<Snapshot>(finalKey(date, topic));
+        if (snap?.stories?.length) {
+          return snap.stories.map((s) => ({
+            id: s.id,
+            title: s.title,
+            link: s.link,
+            source: s.source,
+            image: s.image,
+            summary: s.summary,
+            publishedAt: s.publishedAt,
+            outlets: s.outlets,
+            signals: s.signals,
+            sweeps: s.sweeps,
+            firstSeenAt: s.firstSeenAt,
+            peakRank: s.peakRank,
+            lastRank: s.rank,
+            tokens: tokenize(s.title),
+          })) as AccStory[];
+        }
+        const acc = await read<Acc>(accKey(date, topic));
+        return acc?.stories ?? null;
+      }),
+    );
+    for (const list of reads) if (list?.length) lists.push(list);
+    const todayList = todayEntries();
+    if (todayList.length) lists.push(todayList);
+    else if (liveCands.length) lists.push(liveCands.map((c) => entryOf(c)));
+    return lists;
+  };
+
   /* Respond. */
   const empty = (board: BoardName, date: string, next: number): BoardResponse => ({
     ...head(d, now, board, date),
@@ -1183,6 +1292,18 @@ async function buildBoardInner(d: BoardDeps): Promise<BoardResponse> {
     signals: meta,
     stories: [],
   });
+
+  if (d.board === 'week' || d.board === 'month') {
+    const days = d.board === 'week' ? 7 : 30;
+    const halfLife = d.board === 'week' ? 84 : 14 * 24;
+    const lists = await loadWindow(days);
+    const stories = rankRangeStories(mergeRangeStories(lists), now, halfLife, prevRanks);
+    return respond(
+      stories.length
+        ? { ...head(d, now, d.board, today), status: 'live', nextUpdateAt: iso(now + TIMING.responseFreshMs), signals: meta, stories }
+        : empty(d.board, today, now + TIMING.responseFreshMs),
+    );
+  }
 
   if (d.board === 'live') {
     // Live shows the signals as they are now; staying power (sweeps, peak) still comes from the day so far.

@@ -162,8 +162,11 @@ const CRYPTO_FEEDS: FeedDef[] = CRYPTO_FEEDS_RAW.map((f) => ({
  * banks, tax and spending, trade, and the lawmakers who decide them. General
  * political news (campaign colour, foreign affairs, crime) is not this topic.
  */
-const POLITICS_KEYWORDS =
-  /\b(SEC|CFTC|FDIC|OCC|CFPB|FTC|DOJ|IRS|Federal Reserve|the Fed|Fed (?:chair|governor|officials?|cuts?|holds?|raises?|rate)|Powell|central banks?|ECB|Bank of England|Bank of Japan|Treasury|interest rates?|rate (?:cut|hike|rise)s?|inflation|tariffs?|trade (?:war|deal|talks|pact|policy)|sanctions|export controls?|tax(?:es|ation)?|tax (?:cuts?|bill|credit|break)s?|budget|deficit|debt ceiling|national debt|shutdown|stimulus|subsid\w+|spending bill|appropriations|regulat\w+|deregulat\w+|antitrust|legislation|lawmakers|Congress|Senate|House (?:bill|panel|committee|Republicans|Democrats|passes|votes?)|White House|executive order|Clarity Act|GENIUS Act|FIT ?21|market structure bill|MiCA|stablecoins?|crypto(?:currency)?|bitcoin|ETFs?|banks?|banking|Wall Street|minimum wage|Social Security|Medicare|Medicaid|Obamacare|Affordable Care Act|IMF|World Bank|OPEC|economy|economic|recession|jobs report|unemployment)\b/i;
+/** Distinctive government, regulator and legislation terms. Used to file a story under Policy. */
+const POLICY_CORE =
+  /\b(SEC|CFTC|FDIC|OCC|CFPB|FTC|DOJ|IRS|Federal Reserve|the Fed|Fed (?:chair|governor|officials?|cuts?|holds?|raises?|rate)|Powell|central banks?|ECB|Bank of England|Bank of Japan|Treasury Department|U\.?S\.? Treasury|interest rates?|rate (?:cut|hike|rise)s?|inflation|tariffs?|trade (?:war|deal|talks|pact|policy)|sanctions|export controls?|tax (?:cuts?|bill|credit|break|plan)s?|budget|deficit|debt ceiling|national debt|shutdown|stimulus|subsid\w+|spending bill|appropriations|regulat\w+|deregulat\w+|antitrust|legislation|lawmakers|Congress|Senate|House (?:bill|panel|committee|Republicans|Democrats|passes|votes?)|White House|executive order|Clarity Act|GENIUS Act|FIT ?21|market structure bill|MiCA|minimum wage|Social Security|Medicare|Medicaid|Obamacare|Affordable Care Act|IMF|World Bank)\b/i;
+
+const POLITICS_KEYWORDS = POLICY_CORE;
 
 const POLITICS_FEEDS: FeedDef[] = [
   { name: 'SEC Press', url: 'https://www.sec.gov/news/pressreleases.rss', trustedTopic: true },
@@ -707,6 +710,101 @@ export function matchesCategory(category: HeadlineCategory, item: HeadlineItem, 
   return re.test(hay);
 }
 
+/**
+ * One primary topic per story. A second topic is allowed only for genuine
+ * cross-beats (for example a Fed decision in both Markets and Policy, or an
+ * SEC crypto case in both Crypto and Policy).
+ */
+const CROSS_PAIRS: ReadonlySet<string> = new Set([
+  'markets|policy',
+  'policy|markets',
+  'crypto|policy',
+  'policy|crypto',
+  'business|policy',
+  'policy|business',
+  'healthcare|policy',
+  'policy|healthcare',
+  'technology|policy',
+  'policy|technology',
+  'markets|investing',
+  'investing|markets',
+  'business|markets',
+  'markets|business',
+  'real-estate|personal-finance',
+  'personal-finance|real-estate',
+  'commodities|markets',
+  'markets|commodities',
+]);
+
+const TOPIC_HINTS: { id: TopicId; weight: number; re: RegExp }[] = [
+  { id: 'crypto', weight: 6, re: /\b(bitcoin|BTC\b|ethereum|ETH\b|solana|XRP|ripple|stablecoin|blockchain|coinbase|binance|kraken|web3|\bNFTs?\b|DeFi|altcoin|memecoin|USDT|USDC|Tether|XRP Ledger|dogecoin|tokenised|tokenized)\b/i },
+  { id: 'policy', weight: 6, re: POLICY_CORE },
+  { id: 'real-estate', weight: 6, re: /\b(housing|mortgage|home\s?prices?|real\s?estate|REIT|rents?\b|rental|landlord|homebuyer|Fannie|Freddie|Zillow|Redfin|HousingWire)\b/i },
+  { id: 'personal-finance', weight: 5, re: /\b(401\(?k\)?|IRAs?|Roth|credit (?:cards?|scores?)|student loans?|budgeting|emergency fund|personal finance|NerdWallet|paystubs?|paycheck)\b/i },
+  { id: 'healthcare', weight: 6, re: /\b(FDA|NIH|hospital|biotech|drug trial|clinical trial|Medicare|Medicaid|vaccine|cancer|Alzheimer|longevity|CRISPR)\b/i },
+  { id: 'commodities', weight: 6, re: /\b(oil|crude|Brent|WTI|OPEC|natural gas|LNG|gold|silver|copper|lithium|wheat|commodit\w*|barrels?)\b/i },
+  { id: 'technology', weight: 5, re: /\b(Apple|Google|Microsoft|NVIDIA|OpenAI|semiconductor|AI model|ChatGPT|iPhone|GPU|chipmaker|robotics)\b/i },
+  { id: 'investing', weight: 4, re: /\b(earnings|price target|upgrade|downgrade|dividends?|IPO|buybacks?|hedge funds?|index funds?|portfolio)\b/i },
+  { id: 'business', weight: 4, re: /\b(CEO|acquisition|merger|layoffs?|bankrupt\w*|shareholders?|revenue|chief executive)\b/i },
+  { id: 'markets', weight: 5, re: /(S&P|Nasdaq|Dow Jones|Dow|Treasury yields?|Wall Street|stock market|bond market|jobs report|recession|Federal Reserve|the Fed|Bank of Japan|Bank of England|ECB|central banks?|interest rates?|inflation)/i },
+];
+
+export type TopicAssignment = { primary: TopicId | null; topics: TopicId[]; scores: Partial<Record<TopicId, number>> };
+
+export function assignTopics(title: string, summary = ''): TopicAssignment {
+  const hay = `${title} ${summary}`;
+  const scores: Partial<Record<TopicId, number>> = {};
+  for (const h of TOPIC_HINTS) {
+    const m = hay.match(new RegExp(h.re.source, 'gi'));
+    if (!m?.length) continue;
+    scores[h.id] = (scores[h.id] ?? 0) + h.weight * m.length;
+  }
+  const ranked = (Object.entries(scores) as [TopicId, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  if (!ranked.length) return { primary: null, topics: [], scores };
+  const [primary, top] = ranked[0]!;
+  const topics: TopicId[] = [primary];
+  for (const [id, n] of ranked.slice(1)) {
+    if (n >= top * 0.6 && n >= 5 && CROSS_PAIRS.has(`${primary}|${id}`)) topics.push(id);
+  }
+  return { primary, topics, scores };
+}
+
+/** Keep a story on this topic's board when it is the primary topic, a allowed cross-beat, or too generic to classify. */
+export function storyBelongsTo(category: TopicId, title: string, summary = ''): boolean {
+  const { primary, topics } = assignTopics(title, summary);
+  if (primary == null) return true;
+  return topics.includes(category);
+}
+
+
+/* Extra written sources added so each topic still has fresh stories on quiet days.
+ * Appended here so topic keyword constants already exist. Article-only, to stay inside the request budget. */
+const EXTRA_FEEDS: Partial<Record<HeadlineCategory, FeedDef[]>> = {
+  markets: [
+    { name: 'NPR Business', url: 'https://feeds.npr.org/1006/rss.xml', keywordFilter: TRADFI_TOPIC, matchTitle: true },
+    { name: 'MarketWatch', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories', keywordFilter: TRADFI_TOPIC, matchTitle: true },
+    { name: 'Fortune', url: 'https://fortune.com/feed/', keywordFilter: TRADFI_TOPIC, matchTitle: true },
+    { name: 'Investing.com', url: 'https://www.investing.com/rss/news_25.rss', keywordFilter: TRADFI_TOPIC, matchTitle: true },
+  ],
+  'personal-finance': [
+    { name: 'NerdWallet', url: 'https://www.nerdwallet.com/blog/feed/', trustedTopic: true },
+  ],
+  crypto: [
+    { name: 'The Block', url: 'https://www.theblock.co/rss.xml', trustedTopic: true },
+  ],
+  policy: [
+    { name: 'The Hill Finance', url: 'https://thehill.com/policy/finance/feed/', keywordFilter: POLICY_CORE, matchTitle: true },
+  ],
+  'real-estate': [
+    { name: 'Calculated Risk', url: 'https://feeds.feedburner.com/CalculatedRisk', trustedTopic: true },
+  ],
+};
+
+for (const [id, list] of Object.entries(EXTRA_FEEDS) as [HeadlineCategory, FeedDef[]][]) {
+  const have = new Set(FEEDS_BY_CAT[id].map((f) => f.name));
+  for (const f of list) if (!have.has(f.name)) FEEDS_BY_CAT[id].push(f);
+}
+
 /** Source reach tiers — prefer household-name outlets for “big story” ranking. */
 const SOURCE_TIER: Record<string, number> = {
   'CNBC Investing': 3,
@@ -718,6 +816,12 @@ const SOURCE_TIER: Record<string, number> = {
   'MarketWatch Market Pulse': 2,
   'MarketWatch Personal Finance': 2,
   'Yahoo Finance': 2,
+  'NPR Business': 3,
+  'Investing.com': 2,
+  'The Block': 2,
+  'NerdWallet': 2,
+  'The Hill Finance': 2,
+  'Calculated Risk': 2,
   'Seeking Alpha': 2,
   'Motley Fool': 2,
   'NYT Your Money': 3,
@@ -1541,7 +1645,7 @@ export async function getHeadlines(category: HeadlineCategory): Promise<Headline
       continue;
     }
     // A video needs its thumbnail; a written story is welcome without a picture.
-    const kept = items.filter((it) => (it.mediaType !== 'video' || !!it.image) && matchesCategory(category, it, feed));
+    const kept = items.filter((it) => (it.mediaType !== 'video' || !!it.image) && matchesCategory(category, it, feed) && (it.mediaType === 'video' || storyBelongsTo(category, it.title, it.summary)));
     (kept.length ? feedsUsed : feedsQuiet).push(feed.name);
     collected.push(...kept);
   }

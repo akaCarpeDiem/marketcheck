@@ -1,8 +1,10 @@
 /**
- * GET /api/newsboard?topic=<id>&board=live|today|yesterday|day&date=YYYY-MM-DD&sweep=1
+ * GET /api/newsboard?topic=<id>&board=live|week|month|today|yesterday|day&date=YYYY-MM-DD&sweep=1
  *
  * News stories ranked by coverage, Hacker News, Reddit, Google Trends and Wikipedia.
- *   live       rolling last 24 hours
+ *   live       past day: last 24 hours, filled from the last 72 hours if thin
+ *   week       top stories of the past 7 days
+ *   month      top stories of the past 30 days
  *   today      stories released today (New York time), locked at the noon check
  *   yesterday  final top ten of the previous day
  *   day        the stored final for `date`, plus the list of days available
@@ -20,7 +22,7 @@ import { DEFAULT_TOPIC, TOPIC_IDS, topicFrom, topicLabel } from '../_shared/news
 type Env = { LAYOUTS?: KvLike; REDDIT_CLIENT_ID?: string; REDDIT_CLIENT_SECRET?: string };
 type Ctx = { request: Request; env?: Env; waitUntil?: WaitUntil };
 
-const BOARDS: BoardName[] = ['live', 'today', 'yesterday', 'day'];
+const BOARDS: BoardName[] = ['live', 'today', 'yesterday', 'day', 'week', 'month'];
 
 export type NewsBoardDeps = { fetchFn?: FetchLike; now?: number; ns?: string };
 
