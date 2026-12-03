@@ -54,7 +54,7 @@ export function topbarHtml(active: NavId | null): string {
     <div class="topbar-right">
       <div class="mkt-chip" id="mkt-chip" role="status" aria-live="polite"></div>
       <button type="button" class="icon-btn" data-action="theme" aria-label="Switch between dark and light">${icon.sun(16)}</button>
-      <div class="account" id="account"><button type="button" class="btn btn-primary btn-sm signin-btn" data-action="signin">${icon.user(15)}<span>Sign in</span></button></div>
+      <div class="account" id="account"><button type="button" class="btn btn-primary btn-sm signin-btn" data-action="signin" aria-label="Sign in" title="Sign in">${icon.user(15)}<span>Sign in</span></button></div>
     </div>
   </div>`;
 }

@@ -64,7 +64,7 @@ function paintAccount(): void {
     render(
       el,
       ready.get()
-        ? `<button type="button" class="btn btn-primary btn-sm signin-btn" data-action="signin">${icon.user(15)}<span>Sign in</span></button>`
+        ? `<button type="button" class="btn btn-primary btn-sm signin-btn" data-action="signin" aria-label="Sign in" title="Sign in">${icon.user(15)}<span>Sign in</span></button>`
         : `<span class="btn btn-ghost btn-sm is-skeleton" aria-hidden="true">Sign in</span>`,
     );
     return;

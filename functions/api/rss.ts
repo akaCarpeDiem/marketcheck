@@ -18,7 +18,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     topics.map(async (topic) => {
       try {
         const res = await handleNewsBoard(
-          new URL(`https://marketcheck.money/api/newsboard?topic=${topic}&board=live`),
+          new Request(`https://marketcheck.money/api/newsboard?topic=${topic}&board=live`),
           ctx.env,
           ctx.waitUntil.bind(ctx),
         );

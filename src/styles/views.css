@@ -409,6 +409,9 @@
 }
 .mover-id strong {
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .mover-id span {
   color: var(--text-3);
@@ -418,7 +421,9 @@
   white-space: nowrap;
 }
 .mover-price {
-  font-size: 13.5px;
+  font-size: 13px;
+  white-space: nowrap;
+  text-align: right;
 }
 .mover > :last-child {
   justify-self: end;

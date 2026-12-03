@@ -59,11 +59,14 @@ export function openOverlay(opts: {
       const i = stack.indexOf(overlay);
       if (i >= 0) stack.splice(i, 1);
       el.classList.remove('is-in');
+      el.style.pointerEvents = 'none';
+      panel.removeAttribute('role');
+      panel.removeAttribute('aria-modal');
       document.removeEventListener('keydown', onKey, true);
       if (!stack.length) lockScroll(false);
       setTimeout(() => el.remove(), 200);
       opts.onClose?.();
-      if (returnTo && document.contains(returnTo)) returnTo.focus({ preventScroll: true });
+      if (!stack.length && returnTo && document.contains(returnTo)) returnTo.focus({ preventScroll: true });
     },
   };
 
