@@ -88,6 +88,7 @@ const STABLE_SYMBOLS = new Set([
   'BFUSD', 'USYC', 'USDY', 'BUIDL', 'EURC', 'EURS', 'EURT', 'CRVUSD', 'GHO', 'DOLA', 'SUSD', 'USDT0',
   'USDC.E', 'BSC-USD', 'OUSG', 'USTB', 'USDA', 'USR', 'USDO', 'USX', 'SATUSD', 'MIM', 'USAT', 'YLDS',
   'REUSD', 'APYUSD', 'USTBL', 'JTRSY', 'JAAA', 'EUTBL', 'JPYC',
+  'FIGR_HELOC', 'XAUT', 'PAXG', 'KAG', 'KAU', 'TETHER-GOLD',
 ]);
 
 const WRAPPED_SYMBOLS = new Set([
@@ -97,10 +98,14 @@ const WRAPPED_SYMBOLS = new Set([
   'WTRX', 'WHYPE', 'KHYPE', 'STHYPE', 'WSOL', 'WAVAX', 'SAVAX', 'STKAAVE', 'CLBTC', 'EBTC', 'PUMPBTC',
   'UNIBTC', 'ENZOBTC', 'XSOLVBTC', 'TETH', 'RSWETH', 'PUFETH', 'WFLR', 'SFRXETH', 'FRXETH', 'ANKRETH',
   'BBSOL', 'DSOL', 'INF', 'JLP',
+  // Tokenized equities, ETFs and commodities tracked on-chain
+  'NVDAX', 'NVDAB', 'CRCLB', 'CRCLX', 'SPCXB', 'SOXLB', 'MSTRX', 'MSTRB',
+  'AAPLX', 'TSLAX', 'MSFTX', 'AMZNX', 'METAX', 'GOOGLX', 'COINX', 'QQQX', 'SPYX',
+  'HOODB', 'HOODX', 'PLTRB', 'PLTRX', 'AVGOX', 'GLDX', 'SLVX', 'TLTX',
 ]);
 
-const WRAPPED_NAME = /\b(wrapped|staked|restaked|bridged|liquid staking|staking pool|peg(?:ged)?)\b/i;
-const STABLE_NAME = /usd|dollar|stable|\beur/i;
+const WRAPPED_NAME = /\b(wrapped|staked|restaked|bridged|liquid staking|staking pool|peg(?:ged)?|tokenized|xstock|backed\s+(?:stock|etf|equity|bond|treasury))\b/i;
+const STABLE_NAME = /usd|dollar|stable|\beur|\bheloc\b|tether gold|pax gold|kinesis (?:gold|silver)/i;
 
 /**
  * A price that has barely moved over a day, a week and a month is pegged to
@@ -127,9 +132,12 @@ function classify(
 ): { stable: boolean; wrapped: boolean } {
   const stable =
     STABLE_SYMBOLS.has(symbol) ||
+    /_HELOC$/i.test(symbol) ||
     (price != null && price > 0.97 && price < 1.03 && STABLE_NAME.test(`${name} ${symbol}`)) ||
+    /\b(tether gold|pax gold|kinesis gold|kinesis silver|figure heloc)\b/i.test(name) ||
     (rank > 30 && barelyMoves(ch));
-  const wrapped = !stable && (WRAPPED_SYMBOLS.has(symbol) || WRAPPED_NAME.test(name));
+  const tokenizedStock = /^[A-Z]{2,5}[XB]$/.test(symbol) && /\b(xstock|ondo|backed|tokenized|dinari|stock|etf)\b/i.test(name);
+  const wrapped = !stable && (WRAPPED_SYMBOLS.has(symbol) || tokenizedStock || WRAPPED_NAME.test(name));
   return { stable, wrapped };
 }
 
@@ -398,7 +406,10 @@ export function isMoverCandidate(c: Coin): boolean {
   if (c.stable || c.wrapped) return false;
   if (c.price == null || c.price <= 0) return false;
   if (c.marketCap == null || c.marketCap <= 0) return false;
-  return (c.volume ?? 0) >= MOVER_MIN_VOLUME;
+  if ((c.volume ?? 0) < MOVER_MIN_VOLUME) return false;
+  // Exclude fresh/glitch listing spikes (>250% 24h move with no 7d history yet) so one anomalous listing does not hijack movers or the brief.
+  if (c.ch['7d'] == null && c.ch['24h'] != null && Math.abs(c.ch['24h']) > 250) return false;
+  return true;
 }
 
 /** A timeframe a saved layout or another tab may ask for -> one this list has. */

@@ -151,6 +151,10 @@
 .seg-scroll {
   overflow-x: auto;
   scrollbar-width: none;
+  max-width: 100%;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent);
+  padding-right: 18px;
 }
 .seg-scroll::-webkit-scrollbar {
   display: none;
@@ -159,9 +163,6 @@
 .seg-scroll .seg-btn {
   flex: none;
   white-space: nowrap;
-}
-.seg-scroll {
-  max-width: 100%;
 }
 
 /* ── Cards ── */
@@ -282,10 +283,15 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #fff;
+  background: transparent;
   border-radius: 50%;
   opacity: 0;
   transition: opacity 0.2s;
+}
+.avatar-equity img {
+  background: #f4f6fa;
+  padding: 11%;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);
 }
 .avatar img.ok {
   opacity: 1;
@@ -829,6 +835,8 @@ th.is-sorted {
   min-width: 0;
 }
 .hit-name {
+  flex: 1;
+  min-width: 0;
   color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;

@@ -32,6 +32,7 @@ export type { HeroAssetDef, PanelsLayout, UserData, Holding, GameState };
 export type AuthUser = { sub: string; email: string; name: string; picture?: string | null };
 
 const GUEST_KEY = 'mc-data-v2';
+const GUEST_PANELS_KEY = 'mc-guest-panels-v1';
 const CACHE_KEY = 'mc-account-cache-v1';
 const OLD_WATCH_KEY = 'mc-watchlist-v1';
 
@@ -78,7 +79,8 @@ function apply(b: Bootstrap): void {
       ? b.indexes
       : DEFAULT_INDEXES.map((d) => ({ ...d })),
   );
-  panels.set(normalizePanelsLayout(b.panels ?? DEFAULT_PANELS));
+  const rawPanels = b.user ? (b.panels ?? DEFAULT_PANELS) : (readJson<unknown>(GUEST_PANELS_KEY, null) ?? b.panels ?? DEFAULT_PANELS);
+  panels.set(normalizePanelsLayout(rawPanels));
 }
 
 /** Union of two copies of a user's data, used when two devices changed it at once. */
@@ -374,18 +376,27 @@ let panelTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Apply a panel change now and save it after a pause (for quick repeated changes like timeframe flips). */
 export function savePanelsSoon(next: PanelsLayout): void {
-  panels.set(normalizePanelsLayout(next));
+  const normalized = normalizePanelsLayout(next);
+  panels.set(normalized);
   clearTimeout(panelTimer);
-  if (!user.get()) return;
+  if (!user.get()) {
+    writeJson(GUEST_PANELS_KEY, normalized);
+    return;
+  }
   panelTimer = setTimeout(() => void savePanels(panels.get()), 2500);
 }
 
 export async function savePanels(next: PanelsLayout): Promise<boolean> {
   clearTimeout(panelTimer);
-  panels.set(normalizePanelsLayout(next));
+  const normalized = normalizePanelsLayout(next);
+  panels.set(normalized);
+  if (!user.get()) {
+    writeJson(GUEST_PANELS_KEY, normalized);
+    return true;
+  }
   try {
-    const res = await sendJson<{ panels: unknown }>('/api/layout/panels', 'PUT', { panels: next });
-    panels.set(normalizePanelsLayout(res.panels ?? next));
+    const res = await sendJson<{ panels: unknown }>('/api/layout/panels', 'PUT', { panels: normalized });
+    panels.set(normalizePanelsLayout(res.panels ?? normalized));
     persistLocal();
     return true;
   } catch {

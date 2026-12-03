@@ -3,6 +3,7 @@
  * scripts/build.mjs at build time; nothing here runs in the browser.
  */
 import { footerHtml, tabbarHtml, topbarHtml, type NavId } from './shell';
+import { ASSET_CATALOG, COMPARE_CATALOG, comparisonsForAsset, peerEntriesFor } from './catalog';
 import { TOPICS } from '../../functions/_shared/newsTopics';
 
 const SITE = 'https://marketcheck.money';
@@ -14,7 +15,7 @@ export type Page = {
   /** File written under dist/. */
   file: string;
   /** App view that takes over <main>, or "static" for text pages. */
-  view: NavId | 'static' | 'notfound';
+  view: NavId | 'asset' | 'static' | 'notfound';
   title: string;
   description: string;
   /** Text shown inside <main> before the app starts (and to crawlers). */
@@ -27,6 +28,10 @@ export type Page = {
    * when the visitor moves to a different app page without a reload.
    */
   guide?: string;
+  /** Optional extra JSON-LD script tags for rich results. */
+  jsonLd?: string;
+  /** Optional custom OG/Twitter image path (defaults to /og-share.png?v=6). */
+  ogImage?: string;
   /**
    * false leaves the AdSense loader off this page. The headlines listing is
    * mostly third-party links, so it carries no ads. The 404 page skips the
@@ -34,6 +39,32 @@ export type Page = {
    */
   ads?: boolean;
 };
+
+const jsonLdTag = (obj: unknown): string =>
+  `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
+
+const breadcrumbLd = (items: [string, string][]): string =>
+  jsonLdTag({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map(([name, path], i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name,
+      item: `${SITE}${path}`,
+    })),
+  });
+
+const faqLd = (qa: [string, string][]): string =>
+  jsonLdTag({
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: qa.map(([q, a]) => ({
+      '@type': 'Question',
+      name: q,
+      acceptedAnswer: { '@type': 'Answer', text: a },
+    })),
+  });
 
 const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -142,6 +173,44 @@ const APP_PAGES: Page[] = [
       </ul>
       <p><strong>Example.</strong> Over a year the S&amp;P 500 might return +12% with 15% volatility while bitcoin returns +12% with 55% volatility: the same destination, a much rougher road. Past moves say nothing certain about future ones, and none of this is advice. More in <a href="/learn/price-changes/">How each change is measured</a>.</p>`,
     ),
+  },
+  {
+    path: '/tools/',
+    file: 'tools/index.html',
+    view: 'tools',
+    title: 'Investment Calculators & What-If DCA Backtester · Market Check',
+    description:
+      'Free financial calculators backed by live market history: test lump-sum or monthly DCA investing in stocks, ETFs, crypto or gold, calculate inflation-adjusted compound returns, and measure ETF fee drag.',
+    body: intro('Calculators & Backtester', [
+      'Test a lump-sum or monthly dollar-cost averaging strategy using real historical prices across US stocks, ETFs, cryptocurrencies, indexes and gold.',
+      'Project inflation-adjusted compound growth in today’s dollars and calculate how much ETF expense ratios cost over 10 to 30 years.',
+    ]),
+    guide: guide(
+      'How these calculators work',
+      `<p>All three tools run locally in your browser using public historical closing prices and standard compounding formulas:</p>
+      <ul>
+        <li><strong>What-If &amp; DCA Backtester</strong>: invests your starting amount on the first trading day of the selected range, then buys additional units at the closing price roughly once a month. Dividends, taxes and trading commissions are excluded.</li>
+        <li><strong>Compound &amp; Inflation Calculator</strong>: compounds monthly at your chosen nominal return, then divides by <code>(1 + inflation)^years</code> so you can see purchasing power in today’s dollars.</li>
+        <li><strong>ETF Fee Drag Calculator</strong>: compares two expense ratios on the same gross return to reveal both the direct fees paid and the lost compounding on those fees over time.</li>
+      </ul>
+      <p>Want to compare two specific assets directly on volatility and correlation? Open the <a href="/compare/">Compare tool</a>, or check individual <a href="/markets/">Markets</a>. For educational guides, visit <a href="/learn/">Learn</a>. Nothing here is financial advice.</p>`,
+    ),
+    jsonLd: [
+      breadcrumbLd([
+        ['Overview', '/'],
+        ['Calculators & Backtester', '/tools/'],
+      ]),
+      faqLd([
+        [
+          'How does the What-If DCA Backtester calculate returns?',
+          'It simulates buying your starting lump sum on the first bar of the selected range and investing your monthly contribution at closing prices once per month using historical Yahoo Finance and CoinGecko data, excluding dividends and fees.',
+        ],
+        [
+          'Why does ETF expense ratio matter so much over 20+ years?',
+          'Annual fund fees reduce your net return every year, which also eliminates the compound growth those fee dollars would have earned over decades.',
+        ],
+      ]),
+    ].join('\n'),
   },
   {
     path: '/portfolio/',
@@ -269,16 +338,133 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
 
 export function sitePages(opts: { content: Record<string, string> }): Page[] {
   const pages = [...APP_PAGES];
+
+  // Dedicated canonical comparison landing pages (/compare/<slug>/).
+  for (const c of COMPARE_CATALOG) {
+    const path = `/compare/${c.slug}/`;
+    const otherLinks = COMPARE_CATALOG.filter((x) => x.slug !== c.slug && x.category === c.category)
+      .slice(0, 5)
+      .map((x) => `<a href="/compare/${x.slug}/">${esc(x.shortTitle)}</a>`)
+      .join(' · ');
+    pages.push({
+      path,
+      file: `compare/${c.slug}/index.html`,
+      view: 'compare',
+      title: `${c.title} · Market Check`,
+      description: c.description,
+      body: intro(esc(c.title), [esc(c.blurb)]),
+      guide: guide(
+        `About ${esc(c.shortTitle)}`,
+        `<p>${esc(c.blurb)}</p>
+        <p>Every line on the performance chart starts at 0% on the first day of the chosen window so assets with different prices can be compared fairly. Check the <strong>Scorecard</strong> for annualized volatility and worst drawdown, and the <strong>Correlation</strong> grid to see whether their daily moves track each other or diversify each other.</p>
+        ${otherLinks ? `<p><strong>More ${esc(c.category.toLowerCase())} comparisons:</strong> ${otherLinks}</p>` : ''}
+        <p>Want to test a monthly dollar-cost averaging plan instead? Try the <a href="/tools/">What-If Backtester</a>. Third-party data may be delayed; not financial advice.</p>`,
+      ),
+      jsonLd: [
+        breadcrumbLd([
+          ['Overview', '/'],
+          ['Compare', '/compare/'],
+          [c.shortTitle, path],
+        ]),
+        faqLd([
+          [
+            `How do I compare ${c.shortTitle} fairly?`,
+            `Market Check rebases each asset to 0% at the start of your chosen range (1M to 5Y) and compares total return, annualized volatility, maximum drawdown, and daily return correlation side by side.`,
+          ],
+          [
+            'Does this comparison include dividends or trading fees?',
+            'No. Charts and scorecards are based on public closing prices and exclude dividends, interest, taxes, and brokerage fees.',
+          ],
+        ]),
+      ].join('\n'),
+    });
+  }
+
+  // Dedicated indexable asset pages (/asset/<slug>/).
+  const kindWord: Record<string, string> = {
+    stock: 'US stock',
+    etf: 'exchange-traded fund (ETF)',
+    crypto: 'cryptocurrency',
+    index: 'market index',
+    future: 'commodity futures benchmark',
+    fx: 'currency pair',
+  };
+  for (const a of ASSET_CATALOG) {
+    const path = `/asset/${a.slug}/`;
+    const peers = peerEntriesFor(a);
+    const comps = comparisonsForAsset(a.query, 3);
+    const kw = kindWord[a.kind] ?? 'asset';
+    const marketTab = a.kind === 'crypto' ? 'crypto' : a.kind === 'etf' ? 'etfs' : 'stocks';
+    const peerLinks = peers.map((p) => `<a href="/asset/${p.slug}/">${esc(p.name)} (${esc(p.sym)})</a>`).join(', ');
+    const compLinks = comps.map((c) => `<a href="/compare/${c.slug}/">${esc(c.shortTitle)}</a>`).join(' · ');
+    pages.push({
+      path,
+      file: `asset/${a.slug}/index.html`,
+      view: 'asset',
+      title: `${a.name} (${a.sym}) Live Price, Chart, Stats & News · Market Check`,
+      description: `Track ${a.name} (${a.sym}) live price, interactive candlestick and line charts, 50/200-day moving averages, key statistics, and ranked news headlines on Market Check.`,
+      body: intro(`${esc(a.name)} (${esc(a.sym)})`, [
+        `Live price, interactive chart, multi-timeframe returns, key statistics, and ranked headlines for ${esc(a.name)} (${esc(a.sym)}), a ${kw} in ${esc(a.group)}.`,
+        peerLinks ? `Related assets: ${peerLinks}.` : '',
+      ].filter(Boolean)),
+      guide: guide(
+        `How to track ${esc(a.name)} (${esc(a.sym)}) on Market Check`,
+        `<p>Use the chart above to inspect ${esc(a.name)} across multiple timeframes, switch between line and candlestick views, overlay 50-day and 200-day moving averages, or compare ${esc(a.sym)} directly against benchmarks like the S&amp;P 500, Bitcoin, or Gold.</p>
+        ${compLinks ? `<p><strong>Popular comparisons:</strong> ${compLinks}</p>` : ''}
+        <p>You can add ${esc(a.sym)} to your browser-local <a href="/portfolio/">watchlist or portfolio</a> without creating an account, run a historical lump-sum or monthly <a href="/tools/?s=${encodeURIComponent(a.query)}">What-If backtest</a>, or browse all tracked <a href="/markets/?tab=${marketTab}">Markets</a>. Prices come from public third-party feeds and may be delayed; nothing here is financial advice.</p>`,
+      ),
+      jsonLd: [
+        breadcrumbLd([
+          ['Overview', '/'],
+          ['Markets', `/markets/?tab=${marketTab}`],
+          [`${a.name} (${a.sym})`, path],
+        ]),
+        faqLd([
+          [
+            `Where does Market Check get ${a.name} (${a.sym}) price data?`,
+            a.kind === 'crypto'
+              ? 'Cryptocurrency prices, 24h volume, and market cap come from CoinGecko public market feeds, with interactive historical charts backed by CoinGecko and Yahoo Finance.'
+              : 'US stock, ETF, index, and commodity futures prices and historical charts come from Yahoo Finance public market data feeds and may be delayed.',
+          ],
+          [
+            `Can I compare ${a.sym} against Bitcoin, Gold, or the S&P 500?`,
+            `Yes. Use the benchmark overlay inside the ${a.sym} chart or open the Compare tool to measure relative return, annualized volatility, maximum drawdown, and daily correlation.`,
+          ],
+        ]),
+      ].join('\n'),
+    });
+  }
+
   for (const [name, meta] of Object.entries(STATIC_META)) {
     const body = opts.content[name];
     if (!body) continue;
+    const isLearn = name.startsWith('learn/');
+    const path = `/${name}/`;
+    const extraLd = isLearn
+      ? [
+          breadcrumbLd([
+            ['Overview', '/'],
+            ['Learn', '/learn/'],
+            [meta.title.replace(/ · Market Check$/, ''), path],
+          ]),
+          jsonLdTag({
+            '@context': 'https://schema.org',
+            '@type': 'Article',
+            headline: meta.title.replace(/ · Market Check$/, ''),
+            description: meta.description,
+            url: `${SITE}${path}`,
+            publisher: { '@type': 'Organization', name: 'Market Check', logo: { '@type': 'ImageObject', url: `${SITE}/market-check-logo.png` } },
+          }),
+        ].join('\n')
+      : undefined;
     pages.push({
-      path: `/${name}/`,
+      path,
       file: `${name}/index.html`,
       view: 'static',
       title: meta.title,
       description: meta.description,
       body: `<article class="prose">${body}</article>`,
+      jsonLd: extraLd,
     });
   }
   pages.push({
@@ -294,17 +480,19 @@ export function sitePages(opts: { content: Record<string, string> }): Page[] {
   return pages;
 }
 
-const JSON_LD = `<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Market Check","url":"${SITE}/","logo":"${SITE}/market-check-logo.png","description":"Free market dashboard for crypto, stocks, ETFs, commodities and headlines on marketcheck.money."}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Market Check","url":"${SITE}/","applicationCategory":"FinanceApplication","operatingSystem":"Web","browserRequirements":"Requires JavaScript for live prices","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"A free dashboard showing crypto prices, US stock and ETF prices, commodities and public news headlines, with a watchlist and portfolio tracker. Data from public third-party sources and may be delayed. Not a brokerage."}</script>`;
+const JSON_LD = `<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Market Check","url":"${SITE}/","logo":"${SITE}/market-check-logo.png","description":"Free market dashboard for crypto, stocks, ETFs, commodities and ranked news on marketcheck.money."}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Market Check","url":"${SITE}/","potentialAction":{"@type":"SearchAction","target":"${SITE}/?q={search_term_string}","query-input":"required name=search_term_string"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Market Check","url":"${SITE}/","applicationCategory":"FinanceApplication","operatingSystem":"Web","browserRequirements":"Requires JavaScript for live prices","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"A free dashboard showing crypto prices, US stock and ETF prices, commodities and ranked public news headlines, with a watchlist, portfolio tracker, comparison engine, and DCA backtester. Data from public third-party sources and may be delayed. Not a brokerage."}</script>`;
 
 export function documentHtml(
   page: Page,
   assets: { js: string; css: string; adsenseClient: string },
 ): string {
   const url = page.path === '/404.html' ? `${SITE}/` : `${SITE}${page.path}`;
-  const nav: NavId | null = page.view === 'static' || page.view === 'notfound' ? null : page.view;
+  const nav: NavId | null = page.view === 'static' || page.view === 'notfound' || page.view === 'asset' ? null : page.view;
   const title = esc(page.title);
   const desc = esc(page.description);
+  const ogImg = page.ogImage ? `${SITE}${page.ogImage}` : `${SITE}/og-share.png?v=6`;
   const adsense = page.ads !== false && /^ca-pub-\d+$/.test(assets.adsenseClient)
     ? `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${assets.adsenseClient}" crossorigin="anonymous"></script>`
     : '';
@@ -324,7 +512,7 @@ export function documentHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>${title}</title>
 <meta name="description" content="${desc}" />
-<meta name="robots" content="${page.index === false ? 'noindex' : 'index,follow'}" />
+<meta name="robots" content="${page.index === false ? 'noindex' : 'index,follow,max-image-preview:large'}" />
 <link rel="canonical" href="${url}" />
 <meta name="theme-color" content="#080a0f" />
 <script>try{var t=localStorage.getItem('mc-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
@@ -334,20 +522,22 @@ export function documentHtml(
 <link rel="icon" type="image/png" href="/favicon.png?v=6" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=6" />
 <link rel="manifest" href="/site.webmanifest" />
-<meta property="og:type" content="website" />
+<link rel="alternate" type="application/rss+xml" title="Market Check — Top Ranked Money News" href="${SITE}/api/rss" />
+<meta property="og:type" content="${page.path.startsWith('/learn/') ? 'article' : 'website'}" />
 <meta property="og:site_name" content="Market Check" />
 <meta property="og:url" content="${url}" />
 <meta property="og:title" content="${title}" />
 <meta property="og:description" content="${desc}" />
-<meta property="og:image" content="${SITE}/og-share.png?v=6" />
+<meta property="og:image" content="${ogImg}" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="Market Check logo" />
+<meta property="og:image:alt" content="${title}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${title}" />
 <meta name="twitter:description" content="${desc}" />
-<meta name="twitter:image" content="${SITE}/og-share.png?v=6" />
+<meta name="twitter:image" content="${ogImg}" />
 ${page.path === '/' ? JSON_LD : ''}
+${page.jsonLd ?? ''}
 ${adsense}
 </head>
 <body>
@@ -356,7 +546,7 @@ ${adsense}
   <div class="tickerbar" id="ticker" aria-label="Latest headlines"></div>
   <header class="topbar" id="topbar">${topbarHtml(nav)}</header>
   <main id="view" class="view view-${page.view}" tabindex="-1">${page.body}</main>
-${page.guide ? `  <section class="page-guide" id="page-guide" data-for="${page.view}" aria-label="About this page"><div class="prose">${page.guide}</div></section>
+${page.guide ? `  <section class="page-guide" id="page-guide" data-for="${page.view}" data-path="${page.path}" aria-label="About this page"><div class="prose">${page.guide}</div></section>
 ` : ''}  <footer class="foot" id="foot">${footerHtml()}</footer>
   <nav class="tabbar" id="tabbar" aria-label="Sections">${tabbarHtml(nav)}</nav>
 </div>

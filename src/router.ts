@@ -1,9 +1,10 @@
 /** Client-side navigation between the app's pages. Text pages are normal page loads. */
 import { reducedMotion } from './lib/dom';
 import { signal } from './lib/store';
+import { assetEntryBySlug, compareEntryBySlug } from './site/catalog';
 import type { NavId } from './site/shell';
 
-export type ViewId = NavId;
+export type ViewId = NavId | 'asset';
 
 export type View = {
   /** Draw into `el`. Return a function that cleans up when the view goes away. */
@@ -15,17 +16,20 @@ const ROUTES: Record<string, ViewId> = {
   '/markets/': 'markets',
   '/heatmap/': 'heatmap',
   '/compare/': 'compare',
+  '/tools/': 'tools',
   '/portfolio/': 'portfolio',
   '/news/': 'news',
 };
 
 const TITLES: Record<ViewId, string> = {
-  overview: 'Market Check — Live crypto, stocks, commodities & headlines',
+  overview: 'Market Check — Live crypto, stocks, commodities & ranked news',
   markets: 'Markets: crypto, stocks and ETFs by market cap · Market Check',
   heatmap: 'Heat map and bubble map: what is moving · Market Check',
   compare: 'Compare stocks, crypto, funds and gold side by side · Market Check',
+  tools: 'Calculators & What-If Backtester · Market Check',
   portfolio: 'Portfolio and watchlist · Market Check',
   news: 'News Leaderboard: the biggest money stories, ranked · Market Check',
+  asset: 'Asset details · Market Check',
 };
 
 export const currentView = signal<ViewId | null>(null);
@@ -43,11 +47,32 @@ function normalize(pathname: string): string {
 }
 
 export function viewForPath(pathname: string): ViewId | null {
-  return ROUTES[normalize(pathname)] ?? null;
+  const norm = normalize(pathname);
+  if (ROUTES[norm]) return ROUTES[norm]!;
+  const assetMatch = norm.match(/^\/asset\/([^/]+)\/$/i);
+  if (assetMatch?.[1] && assetEntryBySlug(assetMatch[1])) return 'asset';
+  const cmpMatch = norm.match(/^\/compare\/([^/]+)\/$/i);
+  if (cmpMatch?.[1] && compareEntryBySlug(cmpMatch[1])) return 'compare';
+  return null;
 }
 
 export function pathForView(view: ViewId): string {
-  return Object.entries(ROUTES).find(([, v]) => v === view)![0];
+  return Object.entries(ROUTES).find(([, v]) => v === view)?.[0] ?? '/';
+}
+
+function titleForLocation(view: ViewId, pathname: string): string {
+  const norm = normalize(pathname);
+  if (view === 'asset') {
+    const slug = norm.match(/^\/asset\/([^/]+)\/$/i)?.[1];
+    const entry = slug ? assetEntryBySlug(slug) : null;
+    if (entry) return `${entry.name} (${entry.sym}) Live Price, Chart & News · Market Check`;
+  }
+  if (view === 'compare') {
+    const slug = norm.match(/^\/compare\/([^/]+)\/$/i)?.[1];
+    const entry = slug ? compareEntryBySlug(slug) : null;
+    if (entry) return `${entry.title} · Market Check`;
+  }
+  return TITLES[view];
 }
 
 function show(view: ViewId, restoreScroll: number | null): void {
@@ -58,13 +83,14 @@ function show(view: ViewId, restoreScroll: number | null): void {
     host.innerHTML = '';
     document.getElementById('app')?.setAttribute('data-view', view);
     currentView.set(view);
-    document.title = TITLES[view];
+    const normPath = normalize(location.pathname);
+    document.title = titleForLocation(view, normPath);
     // The written guide under the view belongs to the page that was loaded; hide it on other views.
     const guide = document.getElementById('page-guide');
-    if (guide) guide.hidden = guide.dataset.for !== view;
+    if (guide) guide.hidden = guide.dataset.for !== view || (guide.dataset.path ? guide.dataset.path !== normPath : false);
     document
       .querySelector('link[rel="canonical"]')
-      ?.setAttribute('href', `https://marketcheck.money${pathForView(view)}`);
+      ?.setAttribute('href', `https://marketcheck.money${normPath}`);
     dispose = loaders[view]().mount(host);
     window.scrollTo(0, restoreScroll ?? 0);
   };
@@ -123,7 +149,7 @@ export function startRouter(el: HTMLElement, views: Record<ViewId, () => View>):
 
   window.addEventListener('popstate', () => {
     const view = viewForPath(location.pathname);
-    if (view && view !== currentView.get()) {
+    if (view) {
       show(view, scrollByKey.get(String(history.state?.k ?? 0)) ?? 0);
     }
     window.dispatchEvent(new Event('mc:location'));

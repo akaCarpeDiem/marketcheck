@@ -44,6 +44,12 @@ let waiting: Waiting[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 /** Set when this deployment has no /api/batch (for example a tab opened before a rollback): ask one by one. */
 let batchOff = false;
+let unloading = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    unloading = true;
+  });
+}
 
 export function getJson<T>(url: string, opts: GetOpts = {}): Promise<T> {
   if (batchOff || opts.signal || !BATCHABLE.test(url) || typeof ReadableStream === 'undefined' || typeof TextDecoder === 'undefined') return getOne<T>(url, opts);
@@ -125,7 +131,7 @@ async function send(group: Waiting[]): Promise<void> {
     /* fall through: anything not answered is asked on its own, as before batching */
   }
   group.forEach((w, i) => {
-    if (!answered.has(i)) alone(w);
+    if (!answered.has(i) && !unloading) alone(w);
   });
 }
 

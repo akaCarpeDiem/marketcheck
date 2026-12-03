@@ -62,7 +62,11 @@ export function mountHeadlines(
       TOPICS.map((c) => `<button type="button" class="seg-btn${c.id === topic ? ' is-on' : ''}" role="tab" aria-selected="${c.id === topic ? 'true' : 'false'}" data-news-cat="${c.id}" title="${c.about}">${opts.types ? c.label : c.short}</button>`).join(''),
     );
     const s = news.get().get(topic);
-    const all = s?.items ?? [];
+    const all = (s?.items ?? []).filter((h) => {
+      // Keep live video items reasonably fresh (last 7 days) so old channel uploads don't crowd breaking news.
+      if (typeOf(h) === 'video' && h.publishedMs && Date.now() - h.publishedMs > 7 * 86_400_000) return false;
+      return true;
+    });
     if (opts.types) {
       const count = (t: TypeFilter) => (t === 'all' ? all.length : all.filter((h) => typeOf(h) === t).length);
       // A filter with nothing behind it is not offered (but the chosen one stays, so the page does not jump).

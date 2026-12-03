@@ -9,27 +9,44 @@ import { mountMovers } from './parts/movers';
 import { mountPulse } from './parts/pulse';
 import { mountTables } from './parts/tables';
 import { mountTiles } from './parts/tiles';
+import { mountTopNews } from './parts/topnews';
 
 export const overviewView: View = {
   mount(el) {
     const scope = new Scope();
     el.innerHTML = `
-      <h1 class="sr-only">Market Check: live market overview</h1>
+      <header class="ov-masthead">
+        <div class="ov-mast-title">
+          <h1>Market Check</h1>
+          <p>Live stocks, ETFs, crypto, commodities &amp; ranked news — free, fast, no account required.</p>
+        </div>
+        <nav class="ov-quick" aria-label="Quick navigation">
+          <a class="chip-toggle" href="#ov-key">Key markets</a>
+          <a class="chip-toggle" href="#ov-news">Top stories</a>
+          <a class="chip-toggle" href="#ov-tables">Market caps</a>
+          <a class="chip-toggle" href="/compare/">Compare</a>
+          <a class="chip-toggle" href="/tools/">Calculators</a>
+          <a class="chip-toggle" href="/heatmap/">Heat map</a>
+        </nav>
+      </header>
+
       <section class="ov-top">
         <div class="card brief" id="ov-brief"></div>
         <div class="card day" id="ov-day"></div>
       </section>
 
-      <section aria-label="Key markets">
+      <section id="ov-key" aria-label="Key markets">
         <div class="section-title"><h2>Key markets</h2><p>Crypto, metals, oil and the main US indexes</p></div>
         <div class="tiles tiles-hero" id="ov-hero"></div>
       </section>
+
+      <section id="ov-news" aria-label="Top ranked stories"></section>
 
       <section class="card best" id="ov-best" aria-label="Yesterday’s best buys"></section>
 
       <section class="pulse" id="ov-pulse" aria-label="Market pulse"></section>
 
-      <section class="ov-tables">
+      <section id="ov-tables" class="ov-tables">
         <div class="card" id="ov-crypto"></div>
         <div class="card" id="ov-equity"></div>
       </section>
@@ -54,6 +71,7 @@ export const overviewView: View = {
     const $ = (id: string) => el.querySelector<HTMLElement>(`#${id}`)!;
     mountBrief($('ov-brief'), $('ov-day'), scope);
     mountTiles($('ov-hero'), $('ov-index'), scope);
+    mountTopNews($('ov-news'), scope);
     mountBestBuys($('ov-best'), scope);
     mountPulse($('ov-pulse'), scope);
     mountTables($('ov-crypto'), $('ov-equity'), scope);

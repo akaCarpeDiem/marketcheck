@@ -1,22 +1,141 @@
 /** Portfolio and watchlist: what the visitor holds and follows, with live value and change. */
 import { MAX_HOLDINGS, MAX_WATCH } from '../../functions/_shared/userData';
-import { KIND_LABEL, lookup, priceText, type AssetRef } from '../data/assets';
+import { addAlert, alerts, MAX_ALERTS, removeAlert, resetAlert } from '../data/alerts';
+import { KIND_LABEL, lookup, priceText, refFromYahoo, type AssetRef } from '../data/assets';
 import { crypto, equities, quotes, sparks, wantQuotes, wantSparks, weekChanges } from '../data/market';
 import { portfolioSummary, type PortfolioSummary } from '../data/portfolio';
-import { data, isWatched, syncState, toggleWatch, user } from '../data/user';
+import { addHolding, data, isWatched, syncState, toggleWatch, user } from '../data/user';
 import { esc, frame, html, on, raw, render } from '../lib/dom';
-import { compact, dir, money, pct, plural, quantity, signedMoney } from '../lib/format';
+import { ago, compact, dir, money, pct, plural, quantity, signedMoney } from '../lib/format';
 import { icon } from '../lib/icons';
 import { Scope } from '../lib/store';
 import type { View } from '../router';
 import { openAuth } from '../ui/auth';
-import { openAsset } from '../ui/drawer';
+import { assetQuery, openAsset, refFromQuery } from '../ui/drawer';
 import { flash } from '../ui/flash';
 import { openHoldingForm } from '../ui/holding';
+import { openOverlay } from '../ui/overlay';
 import { openSearch } from '../ui/search';
 import { toast } from '../ui/toast';
 import { mountPortfolioHistory } from './parts/pfhistory';
 import { assetCell, rowAttrs } from './parts/rows';
+
+const SAMPLE_HOLDINGS: { ref: AssetRef; qty: number; cost: number }[] = [
+  { ref: refFromYahoo('SPY', 'SPY', 'SPDR S&P 500', 'etf'), qty: 10, cost: 520 },
+  { ref: refFromYahoo('QQQ', 'QQQ', 'Invesco QQQ', 'etf'), qty: 6, cost: 460 },
+  { ref: refFromYahoo('NVDA', 'NVDA', 'NVIDIA', 'stock'), qty: 20, cost: 118 },
+  { ref: { key: 'c:bitcoin', sym: 'BTC', name: 'Bitcoin', kind: 'crypto', cg: 'bitcoin' }, qty: 0.08, cost: 64000 },
+  { ref: refFromYahoo('GLD', 'GLD', 'SPDR Gold', 'etf'), qty: 8, cost: 240 },
+];
+
+export function loadSamplePortfolio(): void {
+  for (const h of SAMPLE_HOLDINGS) addHolding(h.ref, h.qty, h.cost);
+  for (const ref of [
+    refFromYahoo('AAPL', 'AAPL', 'Apple', 'stock'),
+    { key: 'c:ethereum', sym: 'ETH', name: 'Ethereum', kind: 'crypto', cg: 'ethereum' } as AssetRef,
+    refFromYahoo('GC=F', 'Gold', 'Gold futures', 'future'),
+  ]) {
+    if (!isWatched(ref.key)) toggleWatch(ref);
+  }
+}
+
+function exportPortfolioCsv(): void {
+  const holdings = data.get().holdings;
+  if (!holdings.length) {
+    toast('Add at least one holding before exporting.');
+    return;
+  }
+  const lines = [
+    'symbol,name,kind,query,units,avg_cost',
+    ...holdings.map((h) => {
+      const q = assetQuery(h.ref);
+      const safe = (v: string) => `"${v.replace(/"/g, '""')}"`;
+      return [safe(h.ref.sym), safe(h.ref.name), h.ref.kind, safe(q), h.qty, h.cost ?? ''].join(',');
+    }),
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `marketcheck-portfolio-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast('Portfolio CSV downloaded.', 'good');
+}
+
+function importPortfolioCsv(text: string): number {
+  const rows = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!rows.length) return 0;
+  let imported = 0;
+  const start = /symbol|ticker|units|qty/i.test(rows[0]!) ? 1 : 0;
+  for (let i = start; i < rows.length; i++) {
+    const cols = rows[i]!
+      .split(',')
+      .map((c) => c.trim().replace(/^"|"$/g, ''));
+    // Support either our 6-column export (symbol,name,kind,query,units,avg_cost) or simple 2-3 column CSV (symbol,units,avg_cost).
+    let queryStr = '';
+    let qty = NaN;
+    let cost: number | null = null;
+    if (cols.length >= 5 && Number.isFinite(Number(cols[4]))) {
+      queryStr = cols[3] || cols[0] || '';
+      qty = Number(cols[4]);
+      const c = Number(cols[5]);
+      cost = cols[5] && Number.isFinite(c) && c > 0 ? c : null;
+    } else if (cols.length >= 2) {
+      queryStr = cols[0] || '';
+      qty = Number(cols[1]);
+      const c = Number(cols[2]);
+      cost = cols[2] && Number.isFinite(c) && c > 0 ? c : null;
+    }
+    if (!queryStr || !(qty > 0)) continue;
+    const ref = refFromQuery(queryStr) ?? refFromYahoo(queryStr.toUpperCase());
+    if (addHolding(ref, qty, cost)) imported += 1;
+  }
+  return imported;
+}
+
+function openAlertForm(ref: AssetRef): void {
+  const p = lookup(ref);
+  const o = openOverlay({ kind: 'dialog', label: `Price alert for ${ref.sym}`, focus: 'input[name="target"]' });
+  o.panel.innerHTML = html`<button type="button" class="icon-btn overlay-x" data-close aria-label="Close">${raw(icon.close(16))}</button>
+    <h2>Price alert for ${ref.sym}</h2>
+    <p class="muted">${p.price != null ? `Current price: ${priceText(ref, p.price)}` : ref.name}</p>
+    <form class="alert-form" novalidate>
+      <div class="field-row">
+        <label class="field"><span class="field-label">Alert when price goes</span>
+          <select class="input" name="dir"><option value="above">Above</option><option value="below">Below</option></select>
+        </label>
+        <label class="field"><span class="field-label">Target price ($)</span>
+          <input class="input num" name="target" type="number" step="any" min="0.000001" required value="${p.price != null ? Number((p.price * 1.05).toPrecision(5)) : ''}" />
+        </label>
+      </div>
+      <p class="faint">Checked live while Market Check is open in your browser. Saved locally on this device.</p>
+      <div class="form-actions">
+        <span class="grow"></span>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save alert</button>
+      </div>
+    </form>`;
+  o.panel.querySelector('form')!.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.currentTarget as HTMLFormElement);
+    const d = fd.get('dir') === 'below' ? 'below' : 'above';
+    const target = Number(fd.get('target'));
+    if (!(target > 0)) return toast('Enter a valid target price.', 'bad');
+    if (addAlert(ref, d, target)) {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        void Notification.requestPermission().catch(() => undefined);
+      }
+      o.close();
+      toast(`Alert set: ${ref.sym} ${d} ${priceText(ref, target)}.`, 'good');
+    } else {
+      toast('Alert limit reached (25 max).', 'bad');
+    }
+  });
+}
 
 const PALETTE = ['var(--brand)', '#8b7cf6', 'var(--warn)', '#f472b6', 'var(--up)', '#60a5fa', '#fb923c', 'var(--flat)'];
 
@@ -62,6 +181,7 @@ export const portfolioView: View = {
         <div class="page-tools">
           <button type="button" class="btn btn-primary" data-pf="add-holding">${icon.plus(15)} Add a holding</button>
           <button type="button" class="btn btn-outline" data-pf="add-watch">${icon.star(15)} Watch something</button>
+          <button type="button" class="btn btn-outline" data-pf="add-alert">${icon.bolt(15)} Price alert</button>
         </div>
       </div>
       <div data-sync></div>
@@ -71,7 +191,9 @@ export const portfolioView: View = {
         <div class="card pf-alloc" data-alloc></div>
       </div>
       <section class="card pf-history" data-history aria-label="How your holdings did"></section>
-      <div class="card" data-watch></div>`;
+      <div class="card" data-watch></div>
+      <div class="card" data-alerts></div>
+      <input type="file" accept=".csv,text/csv" data-csv-file hidden />`;
 
     const refs = new Map<string, AssetRef>();
 
@@ -116,7 +238,13 @@ export const portfolioView: View = {
       render(
         el.querySelector('[data-holdings]'),
         d.holdings.length
-          ? html`<div class="card-head"><h2 class="card-title">${raw(icon.wallet(16))} Holdings <span class="card-sub">${d.holdings.length} of ${MAX_HOLDINGS}</span></h2></div>
+          ? html`<div class="card-head">
+                <h2 class="card-title">${raw(icon.wallet(16))} Holdings <span class="card-sub">${d.holdings.length} of ${MAX_HOLDINGS}</span></h2>
+                <div class="card-tools">
+                  <button type="button" class="btn btn-ghost btn-sm" data-pf="import-csv">Import CSV</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-pf="export-csv">Export CSV</button>
+                </div>
+              </div>
               <div class="table-wrap"><table class="table pf-table">
                 <thead><tr><th>Asset</th><th class="r">Units</th><th class="r">Price</th><th class="r">Today</th><th class="r">Value</th><th class="r col-mid">Avg cost</th><th class="r">Gain</th><th class="r col-wide">Weight</th><th><span class="sr-only">Edit</span></th></tr></thead>
                 <tbody>${raw(
@@ -142,7 +270,11 @@ export const portfolioView: View = {
               <div class="empty-art">${raw(icon.wallet(28))}</div>
               <h2>Track what you hold</h2>
               <p>Add a stock, fund or coin and how many you hold. You will see its live value, how it moved today and, if you add what you paid, your gain or loss.</p>
-              <button type="button" class="btn btn-primary" data-pf="add-holding">${raw(icon.plus(15))} Add your first holding</button>
+              <div class="pf-empty-actions">
+                <button type="button" class="btn btn-primary" data-pf="add-holding">${raw(icon.plus(15))} Add your first holding</button>
+                <button type="button" class="btn btn-outline" data-pf="sample">Preview sample portfolio</button>
+                <button type="button" class="btn btn-ghost" data-pf="import-csv">Import CSV</button>
+              </div>
             </div>`,
       );
 
@@ -183,6 +315,33 @@ export const portfolioView: View = {
               <button type="button" class="btn btn-outline" data-pf="add-watch">${raw(icon.star(15))} Watch something</button>
             </div>`,
       );
+      const alertList = alerts.get();
+      render(
+        el.querySelector('[data-alerts]'),
+        alertList.length
+          ? html`<div class="card-head">
+                <h2 class="card-title">${raw(icon.bolt(16))} Price alerts <span class="card-sub">${alertList.length} of ${MAX_ALERTS} · local to this browser</span></h2>
+                <div class="card-tools"><button type="button" class="btn btn-outline btn-sm" data-pf="add-alert">${raw(icon.plus(14))} New alert</button></div>
+              </div>
+              <ul class="alerts-list">${raw(
+                alertList
+                  .map((a) => {
+                    const p = lookup(a.ref);
+                    return html`<li class="alert-row${a.triggeredAt ? ' is-hit' : ''}">
+                      <span class="alert-sym"><strong>${a.ref.sym}</strong> <span class="muted">${a.dir === 'above' ? 'goes above' : 'drops below'}</span> <b class="num">${priceText(a.ref, a.target)}</b></span>
+                      <span class="alert-now num muted">Now ${priceText(a.ref, p.price)}</span>
+                      ${raw(a.triggeredAt ? `<span class="tag tag-brand">Triggered ${ago(a.triggeredAt)}</span><button type="button" class="btn btn-ghost btn-sm" data-reset-alert="${esc(a.id)}">Re-arm</button>` : '<span class="tag">Active</span>')}
+                      <button type="button" class="icon-btn icon-btn-sm" data-del-alert="${esc(a.id)}" aria-label="Delete alert">${raw(icon.close(13))}</button>
+                    </li>`;
+                  })
+                  .join(''),
+              )}</ul>`
+          : html`<div class="card-head">
+                <h2 class="card-title">${raw(icon.bolt(16))} Price alerts</h2>
+                <div class="card-tools"><button type="button" class="btn btn-outline btn-sm" data-pf="add-alert">${raw(icon.plus(14))} Set a price alert</button></div>
+              </div>
+              <div class="card-body"><p class="muted">Get notified when a stock, ETF, coin or commodity crosses your target price while Market Check is open.</p></div>`,
+      );
       flash(el);
     });
 
@@ -212,13 +371,22 @@ export const portfolioView: View = {
       sparks.subscribe(paint),
       user.subscribe(paint),
       syncState.subscribe(paint),
+      alerts.subscribe(paint),
       () => wantQuotes('portfolio', []),
       () => wantSparks('portfolio', []),
       on(el, 'click', '[data-pf]', (_e, t) => {
         const act = t.dataset.pf;
         if (act === 'signin') openAuth();
         else if (act === 'add-holding') openSearch({ title: 'Add a holding: choose what you hold', pick: (ref) => openHoldingForm(ref) });
-        else if (act === 'add-watch') {
+        else if (act === 'add-alert') openSearch({ title: 'Price alert: choose an asset', pick: (ref) => openAlertForm(ref) });
+        else if (act === 'sample') {
+          loadSamplePortfolio();
+          toast('Sample portfolio loaded! Edit or delete any row anytime.', 'good');
+        } else if (act === 'export-csv') {
+          exportPortfolioCsv();
+        } else if (act === 'import-csv') {
+          el.querySelector<HTMLInputElement>('[data-csv-file]')?.click();
+        } else if (act === 'add-watch') {
           openSearch({
             title: 'Add to your watchlist',
             pick: (ref) => {
@@ -231,6 +399,25 @@ export const portfolioView: View = {
             },
           });
         }
+      }),
+      on(el, 'change', '[data-csv-file]', (_e, input) => {
+        const file = (input as HTMLInputElement).files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const count = importPortfolioCsv(String(reader.result ?? ''));
+          toast(count ? `Imported ${count} ${count === 1 ? 'holding' : 'holdings'} from CSV.` : 'No valid holdings found in that CSV.', count ? 'good' : 'bad');
+          (input as HTMLInputElement).value = '';
+        };
+        reader.readAsText(file);
+      }),
+      on(el, 'click', '[data-del-alert]', (_e, b) => {
+        removeAlert(b.dataset.delAlert!);
+        toast('Price alert removed.');
+      }),
+      on(el, 'click', '[data-reset-alert]', (_e, b) => {
+        resetAlert(b.dataset.resetAlert!);
+        toast('Price alert re-armed.', 'good');
       }),
       on(el, 'click', '[data-edit-holding]', (ev, t) => {
         ev.stopPropagation();

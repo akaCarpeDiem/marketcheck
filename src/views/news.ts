@@ -15,6 +15,7 @@ import {
   type BoardStory,
   type TopicId,
 } from '../data/newsboard';
+import { crypto, equities } from '../data/market';
 import { pref, setPref } from '../data/user';
 import { frame, html, on, raw, reducedMotion, render } from '../lib/dom';
 import { ago } from '../lib/format';
@@ -22,9 +23,11 @@ import { icon } from '../lib/icons';
 import { count, geoName, hasUnreadTop, isHot, movement, progress, subName, traffic, updatedText, type Move } from '../lib/leaderboard';
 import { poll } from '../lib/poll';
 import { Scope } from '../lib/store';
+import { openAsset, refFromQuery } from '../ui/drawer';
 import { openOverlay } from '../ui/overlay';
 import type { View } from '../router';
 import { mountHeadlines } from './parts/headlines';
+import { storyTickerPills } from './parts/relatedNews';
 import { artHtml, mediaHtml } from './parts/storymedia';
 
 type UiBoard = 'live' | 'week' | 'month';
@@ -177,7 +180,7 @@ export const newsView: View = {
           <h3 class="nb-title"><a href="${s.link}" target="_blank" rel="noopener noreferrer" data-open="${s.id}">${s.title}</a></h3>
           <div class="nb-meta"><span class="nb-src">${s.source}</span>${raw(when ? html`<span>${ago(when)}</span>` : '')}${raw(hot ? '<span class="tag tag-warn nb-hot">🔥 Hot</span>' : '')}${raw(isRead ? '<span class="tag nb-readtag">Read</span>' : '')}</div>
           <div class="nb-heat${hot ? ' is-hot' : ''}"><span class="nb-bar" role="meter" aria-label="Attention score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s.heat}"><i style="width:${s.heat}%"></i></span><b class="num">${s.heat}</b></div>
-          <div class="nb-chips">${raw(chips(s))}</div>
+          <div class="nb-chips">${raw(chips(s))}${raw(storyTickerPills(s.title, s.summary))}</div>
           ${raw(more)}
         </div>
         <div class="nb-actions">
@@ -231,14 +234,14 @@ export const newsView: View = {
           <h2><a href="${s.link}" target="_blank" rel="noopener noreferrer" data-open="${s.id}">${s.title}</a></h2>
           ${raw(s.summary ? html`<p class="nb-sum">${s.summary}</p>` : '')}
           <div class="nb-meta"><span class="nb-src">${s.source}</span>${raw(when ? html`<span>${ago(when)}</span>` : '')}</div>
-          <div class="nb-chips">${raw(chips(s))}</div>
+          <div class="nb-chips">${raw(chips(s))}${raw(storyTickerPills(s.title, s.summary))}</div>
           <p class="nb-hero-cta"><button type="button" class="btn btn-outline btn-sm" data-topic="${t}">See the ${shortOf(t)} top 10 →</button></p>
         </div>
         ${raw(mediaHtml({ image: s.image, title: s.title, topic: t, source: s.source, size: 'l', link: s.link, id: s.id, className: 'nb-hero-media', eager: true }))}
       </div>`;
     }
 
-    function cardHtml(t: TopicId): string {
+    function cardHtml(t: TopicId, seenLeads?: Set<string>): string {
       const st = stateOf(t);
       const d = st?.data;
       const read = readSetNow();
@@ -252,12 +255,19 @@ export const newsView: View = {
             ? `<div class="nb-card-sk" aria-hidden="true"><span class="sk">A headline is loading in this card</span><span class="sk">Source</span><span class="sk">Another headline here</span><span class="sk">And one more headline</span></div>`
             : `<p class="faint nb-card-empty">${st.status === 'error' ? 'Couldn’t load this topic.' : 'Nothing ranked yet.'}</p>`;
       } else {
-        const [one, ...rest] = d.stories;
+        // Avoid repeating the exact same #1 story as the lead visual on adjacent category cards.
+        const leadIdx = seenLeads
+          ? d.stories.findIndex((s) => !seenLeads.has(s.id))
+          : 0;
+        const chosenIdx = leadIdx >= 0 ? leadIdx : 0;
+        const one = d.stories[chosenIdx]!;
+        seenLeads?.add(one.id);
+        const rest = d.stories.filter((_, idx) => idx !== chosenIdx);
         const p = progress(d.stories.map((s) => s.id), read);
-        top = mediaHtml({ image: one!.image, title: one!.title, topic: t, source: one!.source, size: 'm', link: one!.link, id: one!.id, className: 'nb-card-media' });
-        inner = html`<div class="nb-lead${read.has(one!.id) ? ' is-read' : ''}">
-            <h4><a href="${one!.link}" target="_blank" rel="noopener noreferrer" data-open="${one!.id}">${one!.title}</a></h4>
-            <div class="nb-meta"><span class="nb-src">${one!.source}</span>${raw(miniMove(one!, st))}<span class="nb-chip">${one!.signals.outlets || one!.outlets.length || 1} ${(one!.signals.outlets || one!.outlets.length || 1) === 1 ? 'outlet' : 'outlets'}</span><span class="nb-minheat" title="Attention score ${one!.heat} of 100"><span class="nb-bar"><i style="width:${one!.heat}%"></i></span><b class="num">${one!.heat}</b></span></div>
+        top = mediaHtml({ image: one.image, title: one.title, topic: t, source: one.source, size: 'm', link: one.link, id: one.id, className: 'nb-card-media' });
+        inner = html`<div class="nb-lead${read.has(one.id) ? ' is-read' : ''}">
+            <h4><a href="${one.link}" target="_blank" rel="noopener noreferrer" data-open="${one.id}">${one.title}</a></h4>
+            <div class="nb-meta"><span class="nb-src">${one.source}</span>${raw(miniMove(one, st))}<span class="nb-chip">${one.signals.outlets || one.outlets.length || 1} ${(one.signals.outlets || one.outlets.length || 1) === 1 ? 'outlet' : 'outlets'}</span><span class="nb-minheat" title="Attention score ${one.heat} of 100"><span class="nb-bar"><i style="width:${one.heat}%"></i></span><b class="num">${one.heat}</b></span></div>
           </div>
           <ol class="nb-mini" start="2">${raw(
             rest
@@ -282,7 +292,8 @@ export const newsView: View = {
         return s && s.status !== 'loading' && (!s.data || s.data.status === 'empty' || !s.data.stories.length);
       });
       if (allEmpty) return emptyHtml();
-      return `${hero()}<div class="nb-grid">${visibleTopics().map(cardHtml).join('')}</div>`;
+      const seenLeads = new Set<string>();
+      return `${hero()}<div class="nb-grid">${visibleTopics().map((t) => cardHtml(t, seenLeads)).join('')}</div>`;
     }
 
     /* ── painting ── */
@@ -410,6 +421,14 @@ export const newsView: View = {
     });
 
     /* ── the explainer ── */
+    function friendlySigError(err?: string): string {
+      if (!err) return '';
+      if (/CLIENT_ID|CLIENT_SECRET|API_KEY|unsigned requests/i.test(err)) {
+        return 'Temporarily paused on this update; rankings use the remaining signals.';
+      }
+      return err;
+    }
+
     function openHow(): void {
       const d = head();
       const sigs: SignalMeta[] = d?.signals?.length ? d.signals : SIGNAL_INFO.map((s) => ({ ...s, ok: true }));
@@ -417,7 +436,10 @@ export const newsView: View = {
       o.panel.classList.add('nb-how');
       o.panel.innerHTML = html`<h2>How ranking works</h2>
         <p>Real click counts aren’t public, so stories are ranked by what is public, with coverage first: how many different outlets ran the story, then freshness, then Hacker News and Reddit engagement, Google search trends in the US, UK, India, Canada and Australia, and Wikipedia readers. Heat is an absolute 0–100 score (five outlets plus a solid Hacker News thread is a full 100), not a percentage of the #1 story, so a lone article is not marked 100 just because nothing else is on the board. The Past Week and Past Month boards also give a boost to stories that stayed big across several days.</p>
-        <ul class="nb-signals">${raw(sigs.map((s) => html`<li class="${s.ok ? 'ok' : 'off'}"><span class="nb-sig-mark" aria-hidden="true">${s.ok ? '✓' : '✕'}</span><div><b>${s.label}</b><span class="sr-only">${s.ok ? ' (working now)' : ' (unavailable right now)'}</span><p>${s.about}</p>${raw(!s.ok && s.error ? html`<p class="nb-sig-err faint">${s.error}</p>` : '')}</div></li>`).join(''))}</ul>
+        <ul class="nb-signals">${raw(sigs.map((s) => {
+          const msg = friendlySigError(s.error);
+          return html`<li class="${s.ok ? 'ok' : 'off'}"><span class="nb-sig-mark" aria-hidden="true">${s.ok ? '✓' : '✕'}</span><div><b>${s.label}</b><span class="sr-only">${s.ok ? ' (working now)' : ' (unavailable right now)'}</span><p>${s.about}</p>${raw(!s.ok && msg ? html`<p class="nb-sig-err faint">${msg}</p>` : '')}</div></li>`;
+        }).join(''))}</ul>
         <p class="faint">A signal marked ✕ could not be reached on the last update, and rankings fall back on the others.</p>
         <button type="button" class="btn btn-primary btn-sm" data-close>Got it</button>`;
     }
@@ -456,6 +478,14 @@ export const newsView: View = {
     scope.add(
       boards.subscribe(paintData),
       readIds.subscribe(paintAll),
+      crypto.subscribe(paintAll),
+      equities.subscribe(paintAll),
+      on(el, 'click', '[data-open-asset]', (ev, btn) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const ref = refFromQuery(btn.dataset.openAsset ?? '');
+        if (ref) openAsset(ref);
+      }),
       on(el, 'click', '[data-topic]', (_e, t) => {
         const next = t.dataset.topic === 'all' ? 'all' : topicFrom(t.dataset.topic);
         if (!next) return;

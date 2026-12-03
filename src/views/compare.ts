@@ -19,6 +19,8 @@ import { seriesColour } from '../lib/palette';
 import { correlation, maxDrawdown, pairedDailyReturns, returns, volatility } from '../lib/stats';
 import { Scope } from '../lib/store';
 import { setQuery, type View } from '../router';
+import { COMPARE_CATALOG, compareEntryBySlug, type ComparePageEntry } from '../site/catalog';
+import { adSlot, pushAds } from '../ui/ads';
 import { createChart, type Chart } from '../ui/chart';
 import { assetQuery, openAsset, refFromQuery } from '../ui/drawer';
 import { openSearch } from '../ui/search';
@@ -99,24 +101,57 @@ function cellBar(v: number | null, max: number): string {
   return `<span class="cmp-bar" aria-hidden="true"><i class="${v >= 0 ? 'up' : 'down'}" style="${v >= 0 ? `left:50%` : `right:50%`};width:${w.toFixed(1)}%"></i></span>`;
 }
 
+function compareSlugFromPath(pathname: string): string {
+  const m = pathname.match(/^\/compare\/([^/]+)\/?$/i);
+  return m?.[1]?.toLowerCase() ?? '';
+}
+
+function popularDirectoryHtml(activeSlug: string): string {
+  const groups = ['Benchmarks', 'ETFs', 'Stocks', 'Crypto', 'Commodities'] as const;
+  return `<section class="card cmp-dir" aria-label="Popular comparisons">
+    <div class="card-head"><h2 class="card-title">Popular comparisons</h2><span class="card-sub">Pre-built matchups with live charts, volatility &amp; correlation</span></div>
+    <div class="card-body cmp-dir-grid">${groups
+      .map((g) => {
+        const items = COMPARE_CATALOG.filter((c) => c.category === g);
+        return `<div class="cmp-dir-col"><h3>${esc(g)}</h3><ul>${items
+          .map((c) => `<li><a href="/compare/${esc(c.slug)}/"${c.slug === activeSlug ? ' class="is-on" aria-current="page"' : ''}>${esc(c.shortTitle)}</a></li>`)
+          .join('')}</ul></div>`;
+      })
+      .join('')}</div>
+  </section>`;
+}
+
 export const compareView: View = {
   mount(el) {
     const scope = new Scope();
     const url = new URL(location.href);
-    let range: DailyRange = (DAILY_RANGES as string[]).includes(url.searchParams.get('r') ?? '') ? (url.searchParams.get('r') as DailyRange) : '1Y';
+    const slug = compareSlugFromPath(url.pathname);
+    const presetPage: ComparePageEntry | null = slug ? compareEntryBySlug(slug) : null;
+    let range: DailyRange = (DAILY_RANGES as string[]).includes(url.searchParams.get('r') ?? '')
+      ? (url.searchParams.get('r') as DailyRange)
+      : (presetPage?.range ?? '1Y');
     let wanted = (url.searchParams.get('s') ?? '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, MAX);
-    if (!wanted.length) wanted = PRESETS[0]!.syms.slice();
+    if (!wanted.length) wanted = (presetPage?.syms ?? PRESETS[0]!.syms).slice();
     let refs: AssetRef[] = [];
     const results = new Map<string, Result>();
     let token = 0;
     let loading = false;
 
-    el.innerHTML = `<div class="page-head">
-        <div><h1>Compare</h1><p>Put up to five stocks, funds, coins, indexes or commodities side by side: how far each moved, how bumpy the ride was, and whether they move together.</p></div>
+    const heading = presetPage ? presetPage.title : 'Compare';
+    const subheading = presetPage
+      ? presetPage.blurb
+      : 'Put up to five stocks, funds, coins, indexes or commodities side by side: how far each moved, how bumpy the ride was, and whether they move together.';
+
+    el.innerHTML = `${
+      presetPage
+        ? `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Overview</a><span>/</span><a href="/compare/">Compare</a><span>/</span><span aria-current="page">${esc(presetPage.shortTitle)}</span></nav>`
+        : ''
+    }<div class="page-head">
+        <div><h1>${esc(heading)}</h1><p>${esc(subheading)}</p></div>
         <div class="page-tools">
           <button type="button" class="btn btn-outline" data-cmp="share">${icon.link(15)} Copy link</button>
         </div>
@@ -125,6 +160,7 @@ export const compareView: View = {
         <div class="cmp-chips" data-chips></div>
         <div class="cmp-presets"><span class="faint">Try</span><div class="seg seg-scroll" data-presets></div></div>
       </div>
+      <div class="cmp-verdict" data-verdict></div>
       <div class="card cmp-main">
         <div class="card-head">
           <h2 class="card-title">Performance <span class="card-sub">percent change from the start of the range</span></h2>
@@ -146,7 +182,9 @@ export const compareView: View = {
       <div class="card cmp-under">
         <div class="card-head"><h2 class="card-title">Below the high <span class="card-sub">how far each was under its best price so far in the range</span></h2></div>
         <div class="cmp-under-chart" data-under></div>
-      </div>`;
+      </div>
+      ${popularDirectoryHtml(slug)}
+      ${adSlot('compare-foot')}`;
 
     const $ = (sel: string) => el.querySelector<HTMLElement>(sel)!;
     const chart: Chart = createChart($('[data-chart]'));
@@ -156,7 +194,9 @@ export const compareView: View = {
       refs = wanted.map(refFor).filter((r, i, all) => all.findIndex((x) => x.key === r.key) === i);
     };
 
-    function writeUrl(): void {
+    function writeUrl(userEdited = false): void {
+      // Keep canonical /compare/<slug>/ URL clean on initial load until the visitor edits it.
+      if (presetPage && !userEdited && !location.search) return;
       setQuery({ s: refs.map(assetQuery).join(','), r: range }, { replace: true });
     }
 
@@ -348,8 +388,52 @@ export const compareView: View = {
       render(box, `<svg class="uw" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Distance below each asset's high"><g class="uw-grid">${grid}${xt}</g>${paths}</svg>`);
     }
 
+    function paintVerdict(): void {
+      const box = $('[data-verdict]');
+      const ready = refs
+        .map((r, i) => {
+          const res = results.get(r.key);
+          return res && res.bars.length > 1 ? { r, i, res, s: statsFor(r, res.bars, range) } : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => !!x && x.s.ret != null);
+      if (ready.length < 2) {
+        render(box, '');
+        return;
+      }
+      const byRet = [...ready].sort((a, b) => (b.s.ret ?? -Infinity) - (a.s.ret ?? -Infinity));
+      const best = byRet[0]!;
+      const worst = byRet[byRet.length - 1]!;
+      const spread = (best.s.ret! - worst.s.ret!).toFixed(1);
+      const withVol = ready.filter((x) => x.s.vol != null).sort((a, b) => a.s.vol! - b.s.vol!);
+      const smoothest = withVol[0];
+      const [ra, rb] = pairedDailyReturns(inRange(ready[0]!.res.bars), inRange(ready[1]!.res.bars));
+      const corr = correlation(ra, rb);
+      const corrWord =
+        corr == null
+          ? ''
+          : Math.abs(corr) >= 0.7
+            ? 'moved closely together'
+            : Math.abs(corr) >= 0.35
+              ? 'showed moderate correlation'
+              : corr <= -0.2
+                ? 'tended to move in opposite directions'
+                : 'had low correlation (stronger diversification)';
+      render(
+        box,
+        `<div class="card verdict-card">
+          <span class="tag tag-brand">${esc(range)} takeaway</span>
+          <p><strong>${esc(best.r.sym)}</strong> led with <b class="num ${best.s.ret! >= 0 ? 'up' : 'down'}">${pct(best.s.ret!, 1)}</b> — beating <strong>${esc(worst.r.sym)}</strong> (<b class="num ${worst.s.ret! >= 0 ? 'up' : 'down'}">${pct(worst.s.ret!, 1)}</b>) by <b class="num">${spread} pts</b>.${
+            smoothest ? ` <strong>${esc(smoothest.r.sym)}</strong> had the smoothest ride (${smoothest.s.vol!.toFixed(0)}% annualized volatility).` : ''
+          }${
+            corr != null ? ` Daily moves between <strong>${esc(ready[0]!.r.sym)}</strong> and <strong>${esc(ready[1]!.r.sym)}</strong> ${corrWord} (<b class="num">${corr.toFixed(2)}</b>).` : ''
+          }</p>
+        </div>`,
+      );
+    }
+
     function paintAll(): void {
       paintPicker();
+      paintVerdict();
       paintChart();
       paintStats();
       paintCorrelation();
@@ -359,14 +443,14 @@ export const compareView: View = {
     function setRefs(next: string[]): void {
       wanted = next.slice(0, MAX);
       resolve();
-      writeUrl();
+      writeUrl(true);
       void load();
     }
 
     scope.add(
       on(el, 'click', '[data-range]', (_e, b) => {
         range = b.dataset.range as DailyRange;
-        writeUrl();
+        writeUrl(true);
         void load();
       }),
       on(el, 'click', '[data-preset]', (_e, b) => setRefs(PRESETS[Number(b.dataset.preset)]!.syms)),
@@ -426,8 +510,9 @@ export const compareView: View = {
     );
 
     resolve();
-    writeUrl();
+    writeUrl(false);
     paintPicker();
+    pushAds(el);
     const feedsReady = () => crypto.get().status !== 'loading';
     if (feedsReady()) void load();
     else {

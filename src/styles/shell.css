@@ -674,7 +674,7 @@ kbd {
     bottom: 0;
     z-index: 45;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     height: calc(60px + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
     background: color-mix(in srgb, var(--bg-2) 90%, transparent);
@@ -762,9 +762,41 @@ kbd {
     gap: 8px 18px;
   }
 }
-@media (max-width: 440px) {
+@media (max-width: 480px) {
+  .topbar-in {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .logo {
+    gap: 6px;
+  }
+  .logo-mark {
+    width: auto;
+    height: 26px;
+  }
+  .logo-word {
+    font-size: 16px;
+  }
+  .search-open {
+    width: 32px;
+    height: 32px;
+  }
+  .mkt-chip {
+    height: 30px;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 11.5px;
+  }
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .account {
+    min-width: 32px;
+  }
   .signin-btn {
-    width: 34px;
+    width: 32px;
+    height: 32px;
     padding: 0;
   }
   .signin-btn .ico {
@@ -773,28 +805,10 @@ kbd {
   .signin-btn span {
     display: none;
   }
-  .logo-word {
-    font-size: 17px;
-  }
-  .logo-mark {
-    width: auto;
-    height: 32px;
-  }
 }
 @media (max-width: 350px) {
   .logo-word {
     display: none;
-  }
-}
-@media (max-width: 380px) {
-  .logo-mark {
-    height: 28px;
-  }
-  .logo-word {
-    font-size: 17px;
-  }
-  .logo {
-    gap: 6px;
   }
 }
 

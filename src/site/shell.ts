@@ -5,20 +5,22 @@
  */
 import { icon, logoMark } from '../lib/icons';
 
-export type NavId = 'overview' | 'markets' | 'heatmap' | 'compare' | 'portfolio' | 'news';
+export type NavId = 'overview' | 'markets' | 'heatmap' | 'compare' | 'tools' | 'portfolio' | 'news';
 
-/** `tab: false` keeps an entry out of the phone tab bar, which has room for five. */
+/** `tab: false` keeps an entry out of the phone tab bar, which has room for six compact tabs. */
 export const NAV: { id: NavId; href: string; label: string; short: string; icon: (s?: number) => string; tab?: boolean }[] = [
   { id: 'overview', href: '/', label: 'Overview', short: 'Overview', icon: icon.home },
   { id: 'markets', href: '/markets/', label: 'Markets', short: 'Markets', icon: icon.chart },
   { id: 'heatmap', href: '/heatmap/', label: 'Heat map', short: 'Heat map', icon: icon.bubbles },
-  { id: 'compare', href: '/compare/', label: 'Compare', short: 'Compare', icon: icon.chart, tab: false },
+  { id: 'compare', href: '/compare/', label: 'Compare', short: 'Compare', icon: icon.target },
+  { id: 'tools', href: '/tools/', label: 'Tools', short: 'Tools', icon: icon.bolt, tab: false },
   { id: 'portfolio', href: '/portfolio/', label: 'Portfolio', short: 'Portfolio', icon: icon.wallet },
   { id: 'news', href: '/news/', label: 'News', short: 'News', icon: icon.news },
 ];
 
 export const FOOT_LINKS: { href: string; label: string }[] = [
   { href: '/compare/', label: 'Compare' },
+  { href: '/tools/', label: 'Calculators' },
   { href: '/learn/', label: 'Learn' },
   { href: '/faq/', label: 'FAQ' },
   { href: '/about/', label: 'About' },
@@ -26,6 +28,7 @@ export const FOOT_LINKS: { href: string; label: string }[] = [
   { href: '/privacy/', label: 'Privacy' },
   { href: '/terms/', label: 'Terms' },
   { href: '/contact/', label: 'Contact' },
+  { href: '/api/rss', label: 'RSS feed' },
 ];
 
 export function logoHtml(): string {

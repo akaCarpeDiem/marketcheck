@@ -1,4 +1,5 @@
 import './styles/index.css';
+import { startAlertMonitor } from './data/alerts';
 import { startMarketData } from './data/market';
 import { bootstrap } from './data/user';
 import { startVisitTracking } from './data/visit';
@@ -6,12 +7,14 @@ import { startRouter, viewForPath, type View, type ViewId } from './router';
 import { reportAuthError } from './ui/auth';
 import { openFromLocation } from './ui/drawer';
 import { startShell } from './ui/shell';
+import { assetView } from './views/asset';
 import { compareView } from './views/compare';
 import { heatmapView } from './views/heatmap';
 import { marketsView } from './views/markets';
 import { newsView } from './views/news';
 import { overviewView } from './views/overview';
 import { portfolioView } from './views/portfolio';
+import { toolsView } from './views/tools';
 import { crypto, equities } from './data/market';
 
 const views: Record<ViewId, () => View> = {
@@ -19,8 +22,10 @@ const views: Record<ViewId, () => View> = {
   markets: () => marketsView,
   heatmap: () => heatmapView,
   compare: () => compareView,
+  tools: () => toolsView,
   portfolio: () => portfolioView,
   news: () => newsView,
+  asset: () => assetView,
 };
 
 function boot(): void {
@@ -28,6 +33,7 @@ function boot(): void {
   if (!host) return;
   startShell();
   startMarketData();
+  startAlertMonitor();
   void bootstrap().then(startVisitTracking);
 
   // Text pages (About, Privacy…) keep their server-written content; the app only runs the frame.

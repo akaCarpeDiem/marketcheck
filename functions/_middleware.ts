@@ -11,6 +11,8 @@
  * public/_routes.json, so this only runs for pages and /api.
  */
 
+import { assetEntryBySlug } from '../src/site/catalog';
+
 const CANONICAL_HOST = 'marketcheck.money';
 const PREVIEW_HOST = /^(preview|redesign)[a-z0-9-]*\.market-check\.pages\.dev$/;
 
@@ -30,7 +32,7 @@ export async function onRequest(context: {
     }
   }
 
-  // Shareable symbol URLs → query form (no page per symbol).
+  // Shareable symbol URLs → dedicated SEO asset page when known, otherwise query drawer.
   const quoteMatch = url.pathname.match(/^\/quote\/([^/]+)\/?$/i);
   if (quoteMatch?.[1]) {
     let sym = quoteMatch[1];
@@ -39,8 +41,15 @@ export async function onRequest(context: {
     } catch {
       /* keep raw */
     }
-    // Other hosts were already sent to the canonical one above, so stay on this origin.
+    const clean = sym.replace(/-USD$/i, '').toLowerCase();
+    const known = assetEntryBySlug(clean);
     const dest = new URL(url.href);
+    if (known) {
+      dest.pathname = `/asset/${known.slug}/`;
+      dest.search = '';
+      dest.hash = '';
+      return Response.redirect(dest.toString(), 301);
+    }
     dest.pathname = '/';
     dest.search = `?q=${encodeURIComponent(sym)}`;
     dest.hash = '';

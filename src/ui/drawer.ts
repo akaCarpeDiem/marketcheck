@@ -20,7 +20,10 @@ import {
   type Priced,
 } from '../data/assets';
 import { crypto, equities, quotes, wantQuotes } from '../data/market';
+import { news } from '../data/news';
+import { boards } from '../data/newsboard';
 import { profileFor } from '../data/profiles';
+import { relatedNewsHtml, warmRelatedNews } from '../views/parts/relatedNews';
 import { coinGeckoBars, coinGeckoCandles, coinOf, rangeStart, verifiedPair, yahooBars, type ChartMeta, type DailyRange } from '../data/history';
 import { data, isWatched, pref, setPref, toggleWatch } from '../data/user';
 import { esc, frame, html, raw, render } from '../lib/dom';
@@ -29,6 +32,7 @@ import { icon } from '../lib/icons';
 import { rangeBar } from '../lib/spark';
 import { Scope } from '../lib/store';
 import { setQuery } from '../router';
+import { assetPathForRef } from '../site/catalog';
 import { createChart, type Chart, type ChartLine, type ChartPoint } from './chart';
 import { openHoldingForm } from './holding';
 import { openOverlay, type Overlay } from './overlay';
@@ -203,6 +207,7 @@ function headHtml(ref: AssetRef, p: Priced): string {
   const d = dir(p.change);
   const abs = p.price != null && p.prevClose != null ? p.price - p.prevClose : null;
   const exchange = meta?.exchange && !p.coin ? ` · ${esc(meta.exchange)}` : '';
+  const fullPath = assetPathForRef(ref);
   return html`<div class="sheet-top">
       <div class="sheet-id">
         ${raw(avatar(ref, p.image, 44))}
@@ -213,6 +218,7 @@ function headHtml(ref: AssetRef, p: Priced): string {
       </div>
       <div class="sheet-actions">
         <button type="button" class="icon-btn${watched ? ' is-on' : ''}" data-sheet="watch" aria-pressed="${watched ? 'true' : 'false'}" title="${watched ? 'Remove from watchlist' : 'Add to watchlist'}" aria-label="${watched ? 'Remove from watchlist' : 'Add to watchlist'}">${raw(watched ? icon.starFill(17) : icon.star(17))}</button>
+        ${raw(fullPath ? `<a class="icon-btn" href="${fullPath}" data-sheet-full title="Open full asset page" aria-label="Open full asset page">${icon.external(16)}</a>` : '')}
         <a class="icon-btn" href="/compare/?s=${encodeURIComponent(assetQuery(ref))},%5EGSPC" data-sheet-compare title="Compare with other assets" aria-label="Compare with other assets">${raw(icon.chart(17))}</a>
         <button type="button" class="icon-btn" data-sheet="share" title="Copy a link to this" aria-label="Copy a link to this">${raw(icon.link(17))}</button>
         <button type="button" class="icon-btn" data-close title="Close" aria-label="Close">${raw(icon.close(17))}</button>
@@ -299,7 +305,10 @@ function paintExtra(): void {
   const links = externalLinks(current)
     .map((l) => `<a class="btn btn-ghost btn-sm" href="${esc(l.href)}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ${icon.external(13)}</a>`)
     .join('');
-  render(overlay.panel.querySelector('.sheet-extra'), `${aboutHtml(current)}<div class="sheet-links"><span class="muted">Open on</span>${links}</div>`);
+  render(
+    overlay.panel.querySelector('.sheet-extra'),
+    `${relatedNewsHtml(current, 4)}${aboutHtml(current)}<div class="sheet-links"><span class="muted">Open on</span>${links}</div>`,
+  );
 }
 
 /** A sheet opened from a bare ?q= may not know the asset's name yet; fill it in once a feed does. */
@@ -466,6 +475,7 @@ export function openAsset(ref: AssetRef, opts: { updateUrl?: boolean } = {}): vo
     chartSource = '';
     tools.cmp = '';
     if (ref.yahoo && !ref.cg) wantQuotes('sheet', [ref.yahoo]);
+    warmRelatedNews(ref);
     paint();
     paintExtra();
     void loadChart();
@@ -520,8 +530,8 @@ export function openAsset(ref: AssetRef, opts: { updateUrl?: boolean } = {}): vo
       void loadChart();
       return;
     }
-    // The compare link leaves for another page: close the sheet and let the router follow the link.
-    if (t.closest('[data-sheet-compare]')) {
+    // Leaving for compare or full asset page: close the sheet and let the router follow the link.
+    if (t.closest('[data-sheet-compare], [data-sheet-full]')) {
       overlay?.close();
       return;
     }
@@ -549,7 +559,8 @@ export function openAsset(ref: AssetRef, opts: { updateUrl?: boolean } = {}): vo
       const res = toggleWatch(current);
       toast(res === 'full' ? 'Your watchlist is full.' : res ? `${current.sym} added to your watchlist.` : `${current.sym} removed from your watchlist.`, res === 'full' ? 'bad' : 'info');
     } else if (act === 'share') {
-      const url = `${location.origin}/?q=${encodeURIComponent(assetQuery(current))}`;
+      const fullPath = assetPathForRef(current);
+      const url = fullPath ? `${location.origin}${fullPath}` : `${location.origin}/?q=${encodeURIComponent(assetQuery(current))}`;
       navigator.clipboard?.writeText(url).then(
         () => toast('Link copied.', 'good'),
         () => toast(url),
@@ -569,11 +580,12 @@ export function openAsset(ref: AssetRef, opts: { updateUrl?: boolean } = {}): vo
   });
 
   if (ref.yahoo && !ref.cg) wantQuotes('sheet', [ref.yahoo]);
+  warmRelatedNews(ref);
   const repaint = frame(() => {
     paint();
     paintExtra();
   });
-  scope.add(crypto.subscribe(repaint), equities.subscribe(repaint), quotes.subscribe(repaint), data.subscribe(repaint));
+  scope.add(crypto.subscribe(repaint), equities.subscribe(repaint), quotes.subscribe(repaint), data.subscribe(repaint), boards.subscribe(repaint), news.subscribe(repaint));
   paint();
   paintExtra();
   void loadChart();

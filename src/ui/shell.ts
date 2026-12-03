@@ -29,8 +29,8 @@ export function marketLine(now = Date.now()): { state: string; label: string; sh
   const opens = s.nextOpen!;
   const soon = opens - now < 20 * 3600_000;
   const when = soon ? `opens in ${until(opens - now)}` : `opens ${day(opens)} at ${etClock(opens)} ET`;
-  if (s.state === 'pre') return { state: 'pre', label: 'Pre-market', short: 'Pre-market', detail: when };
-  if (s.state === 'post') return { state: 'post', label: 'After hours', short: 'After hours', detail: when };
+  if (s.state === 'pre') return { state: 'pre', label: 'Pre-market', short: 'Pre-mkt', detail: when };
+  if (s.state === 'post') return { state: 'post', label: 'After hours', short: 'After hrs', detail: when };
   return { state: 'closed', label: reason && reason !== 'Weekend' ? `Closed: ${reason}` : 'US market closed', short: 'Closed', detail: when };
 }
 

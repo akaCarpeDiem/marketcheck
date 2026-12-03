@@ -103,10 +103,13 @@ function body(): string {
       ? `${leader.name} leads with ${leader.wins} right`
       : 'See who calls it best';
   const boardBtn = html`<button type="button" class="btn btn-outline btn-sm call-board" data-call-board>${raw(icon.trophy(15))}<span><b>Leaderboard</b><em>${boardLine}</em></span></button>`;
+  const shareBtn = t.total > 0 || pickForDay(target.day.key) || live
+    ? html`<button type="button" class="btn btn-ghost btn-sm call-share" data-call-share>${raw(icon.link(14))} Share streak</button>`
+    : '';
 
   return html`<div class="call-icon">${raw(icon.target(22))}</div>
     <div class="call-main"><h2>Daily call</h2>${raw(main)}${raw(last)}</div>
-    <div class="call-side">${raw(stats)}${raw(boardBtn)}</div>`;
+    <div class="call-side">${raw(stats)}${raw(boardBtn)}${raw(shareBtn)}</div>`;
 }
 
 export function mountGame(el: HTMLElement, scope: Scope): void {
@@ -122,6 +125,28 @@ export function mountGame(el: HTMLElement, scope: Scope): void {
     user.subscribe(paint),
     () => wantQuotes('game', []),
     on(el, 'click', '[data-call-board]', () => openBoard()),
+    on(el, 'click', '[data-call-share]', () => {
+      const picks = picksFor(data.get().game);
+      const t = tally(picks);
+      const settled = picks
+        .filter((p) => p.close != null)
+        .sort((a, b) => (a.day < b.day ? -1 : 1))
+        .slice(-10);
+      const squares = settled.map((p) => (p.tie ? '⬜' : p.won ? '🟩' : '🟥')).join('');
+      const acc = t.total ? `${Math.round((t.wins / t.total) * 100)}%` : '';
+      const text = [
+        `MarketCheck Daily Call (S&P 500)`,
+        `Streak: ${t.streak} 🔥 | Best: ${Math.max(t.best, data.get().game.best)}${t.total ? ` | ${t.wins}/${t.total} right (${acc})` : ''}`,
+        squares,
+        'https://marketcheck.money/',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      navigator.clipboard?.writeText(text).then(
+        () => toast('Daily call result copied to clipboard.', 'good'),
+        () => toast(text),
+      );
+    }),
     on(el, 'click', '[data-call]', (_e, t) => {
       const dirn = t.dataset.call as 'up' | 'down';
       if (placeCall(dirn)) toast(`Called ${dirn === 'up' ? 'higher' : 'lower'}. Come back after the close to see how you did.`, 'good');

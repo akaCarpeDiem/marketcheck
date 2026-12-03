@@ -253,7 +253,8 @@ export function avatar(ref: AssetRef, image: string | null | undefined, size = 2
   const img = image
     ? `<img src="${esc(image)}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add('ok')" onerror="this.remove()" />`
     : '';
-  return `<span class="avatar" style="--s:${size}px;--h:${hue(ref.sym)}" aria-hidden="true"><b>${esc(text)}</b>${img}</span>`;
+  const kindCls = ref.kind === 'stock' || ref.kind === 'etf' ? ' avatar-equity' : ' avatar-crypto';
+  return `<span class="avatar${kindCls}" style="--s:${size}px;--h:${hue(ref.sym)}" aria-hidden="true"><b>${esc(text)}</b>${img}</span>`;
 }
 
 /** Kind as a short tag for search results and lists. */

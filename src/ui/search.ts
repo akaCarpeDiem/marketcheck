@@ -163,7 +163,11 @@ function setQuery(next: string): void {
 }
 
 function choose(i: number): void {
-  const ref = allHits()[i];
+  const list = allHits();
+  let ref = list[i] ?? list[0];
+  if (!ref && query && /^[a-z0-9.^=\-]{1,12}$/i.test(query)) {
+    ref = refFromYahoo(query.toUpperCase());
+  }
   if (!ref) return;
   const pick = onPick;
   overlay?.close();

@@ -17,6 +17,8 @@ import type { Scope } from '../../lib/store';
 import { openAuth } from '../../ui/auth';
 import { openAsset } from '../../ui/drawer';
 import { openSearch } from '../../ui/search';
+import { toast } from '../../ui/toast';
+import { loadSamplePortfolio } from '../portfolio';
 
 const SPX = refFromYahoo('^GSPC', 'S&P 500', 'S&P 500', 'index');
 const NDQ = refFromYahoo('^IXIC', 'Nasdaq', 'Nasdaq Composite', 'index');
@@ -216,7 +218,8 @@ function dayHtml(): string {
         </ul>
         <div class="day-actions">
           <button type="button" class="btn btn-primary btn-sm" data-day="search">${raw(icon.search(14))} Find something to watch</button>
-          ${raw(user.get() ? '' : '<button type="button" class="btn btn-outline btn-sm" data-day="signin">Sign in</button>')}
+          <button type="button" class="btn btn-outline btn-sm" data-day="sample">Try sample</button>
+          ${raw(user.get() ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-day="signin">Sign in</button>')}
         </div>
       </div>`;
   }
@@ -264,7 +267,10 @@ export function mountBrief(briefEl: HTMLElement, dayEl: HTMLElement, scope: Scop
     on(dayEl, 'click', '[data-day]', (_ev, el) => {
       const act = el.dataset.day;
       if (act === 'search') openSearch();
-      else if (act === 'signin') openAuth();
+      else if (act === 'sample') {
+        loadSamplePortfolio();
+        toast('Sample watchlist & portfolio loaded!', 'good');
+      } else if (act === 'signin') openAuth();
       else if (act === 'dismiss-visit') dismissLastVisit();
     }),
     on(dayEl, 'click', '[data-day-open]', (_ev, el) => {

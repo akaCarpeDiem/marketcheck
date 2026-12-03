@@ -28,12 +28,11 @@ import {
   type Mover,
   type MoverCat,
 } from '../../data/movers';
-import { data, panels, pref, savePanels, savePanelsSoon, setPref, user } from '../../data/user';
+import { data, panels, pref, savePanels, savePanelsSoon, setPref } from '../../data/user';
 import { esc, frame, html, on, raw, render } from '../../lib/dom';
 import { compact, dir, pct } from '../../lib/format';
 import { icon } from '../../lib/icons';
 import type { Scope } from '../../lib/store';
-import { openAuth } from '../../ui/auth';
 import { createBubbleMap, type Bubble, type BubbleMap } from '../../ui/bubbles';
 import { openAsset } from '../../ui/drawer';
 import { flash } from '../../ui/flash';
@@ -258,8 +257,9 @@ function panelHtml(side: Side, cfg: PanelConfig): string {
       ? Array.from({ length: cfg.size > 10 ? 10 : cfg.size }, () => `<li class="mover is-loading"><span class="sk">0</span><span class="sk" style="border-radius:50%">00</span><span class="sk">Asset name</span><span class="sk">$00.00</span><span class="sk">+0.0%</span></li>`).join('')
       : `<li class="mover-empty">${esc(empty)}</li>`;
   const tone = cfg.mode.endsWith('_up') ? 'up' : cfg.mode.endsWith('_down') ? 'down' : 'brand';
+  const heading = byVolume(cfg) && cfg.title === AUTO_TITLE.movers_up ? 'Crypto by volume' : cfg.title;
   return html`<div class="card-head">
-      <h2 class="card-title"><span class="panel-dot ${byVolume(cfg) ? 'brand' : tone}"></span><span class="panel-name" title="${cfg.title}">${cfg.title}</span></h2>
+      <h2 class="card-title"><span class="panel-dot ${byVolume(cfg) ? 'brand' : tone}"></span><span class="panel-name" title="${heading}">${heading}</span></h2>
       <div class="card-tools">
         ${raw(rankBar)}
         ${raw(chainBar ? '' : editBtn)}
@@ -505,10 +505,6 @@ export function mountMovers(leftEl: HTMLElement, rightEl: HTMLElement, bubbleEl:
         savePanelsSoon({ ...cfg, [side]: { ...cfg[side], sort } });
       }),
       on(el, 'click', '[data-panel-edit]', (_ev, t) => {
-        if (!user.get()) {
-          openAuth();
-          return;
-        }
         openPanelEditor(t.dataset.panelEdit as Side);
       }),
     );

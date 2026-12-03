@@ -7,15 +7,18 @@
 
 export type Brand = {
   name: string;
-  /** US-listed symbol (company logo) or CoinGecko id (coin logo). */
+  /** US-listed symbol (company/ETF/index/commodity Yahoo symbol) or CoinGecko id (coin logo). */
   stock?: string;
   coin?: string;
+  /** Optional Yahoo symbol for indexes/commodities (e.g. ^GSPC, GC=F, CL=F). */
+  yahoo?: string;
 };
 
 type Entry = [RegExp, Brand];
 
 const B = (re: RegExp, name: string, stock: string): Entry => [re, { name, stock }];
 const C = (re: RegExp, name: string, coin: string): Entry => [re, { name, coin }];
+const Y = (re: RegExp, name: string, yahoo: string): Entry => [re, { name, yahoo }];
 
 const BRANDS: Entry[] = [
   // Technology
@@ -94,6 +97,15 @@ const BRANDS: Entry[] = [
   C(/\bCardano\b/i, 'Cardano', 'cardano'),
   C(/\bBinance\b|\bBNB\b/, 'BNB', 'binancecoin'),
   C(/\bTether\b|\bUSDT\b/, 'Tether', 'tether'),
+  C(/\bChainlink\b/i, 'Chainlink', 'chainlink'),
+  C(/\bAvalanche\b|\bAVAX\b/, 'Avalanche', 'avalanche-2'),
+  C(/\bHyperliquid\b|\bHYPE\b/, 'Hyperliquid', 'hyperliquid'),
+  // Major benchmarks & commodities
+  Y(/\bS&P 500\b|\bSPY\b/i, 'S&P 500', '^GSPC'),
+  Y(/\bNasdaq\b|\bQQQ\b/i, 'Nasdaq', '^IXIC'),
+  Y(/\bDow Jones\b/i, 'Dow', '^DJI'),
+  Y(/\bgold prices?\b|\bspot gold\b|\bgold futures\b|\bBullion\b/i, 'Gold', 'GC=F'),
+  Y(/\bcrude oil\b|\boil prices?\b|\bWTI\b|\bBrent\b/i, 'Oil', 'CL=F'),
 ];
 
 /** The company or coin a headline names first, or null. */
@@ -104,4 +116,20 @@ export function brandOf(title: string): Brand | null {
     if (m && (!best || m.index < best.at)) best = { at: m.index, brand };
   }
   return best?.brand ?? null;
+}
+
+/** Up to `max` distinct companies, coins, indexes or commodities named in a headline, in order of appearance. */
+export function brandsIn(text: string, max = 3): Brand[] {
+  const hits: { at: number; brand: Brand }[] = [];
+  const seen = new Set<string>();
+  for (const [re, brand] of BRANDS) {
+    const m = re.exec(text);
+    if (!m) continue;
+    const key = brand.coin ? `c:${brand.coin}` : `y:${brand.stock ?? brand.yahoo ?? brand.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hits.push({ at: m.index, brand });
+  }
+  hits.sort((a, b) => a.at - b.at);
+  return hits.slice(0, max).map((h) => h.brand);
 }
