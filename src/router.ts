@@ -4,7 +4,7 @@ import { signal } from './lib/store';
 import { assetEntryBySlug, compareEntryBySlug } from './site/catalog';
 import type { NavId } from './site/shell';
 
-export type ViewId = NavId | 'asset';
+export type ViewId = Exclude<NavId, 'learn'> | 'asset';
 
 export type View = {
   /** Draw into `el`. Return a function that cleans up when the view goes away. */

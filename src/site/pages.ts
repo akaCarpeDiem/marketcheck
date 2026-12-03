@@ -4,10 +4,44 @@
  */
 import { footerHtml, tabbarHtml, topbarHtml, type NavId } from './shell';
 import { ASSET_CATALOG, COMPARE_CATALOG, comparisonsForAsset, peerEntriesFor } from './catalog';
+import { buildLearnPages } from './learnPages';
+import { profileFor } from '../data/profiles';
 import { TOPICS } from '../../functions/_shared/newsTopics';
 
 const SITE = 'https://marketcheck.money';
 const GA_ID = 'G-EN7YS4P0XE';
+
+/**
+ * AdSense review hygiene toggle:
+ * Keep all 205+ /asset/<slug>/ pages live (200 OK) for users, while keeping
+ * sitemap.xml and AdSense scripts laser-focused on our 20 enriched flagship
+ * assets + Investing Academy + Comparisons + Tools during AdSense review.
+ * Flip to `true` after approval to re-index all long-tail asset pages.
+ */
+const INDEX_LONGTAIL_ASSETS = false;
+
+const FLAGSHIP_ASSET_SLUGS = new Set([
+  'btc',
+  'eth',
+  'sol',
+  'sp500',
+  'nasdaq',
+  'gold',
+  'oil',
+  'spy',
+  'qqq',
+  'voo',
+  'vti',
+  'tlt',
+  'gld',
+  'nvda',
+  'aapl',
+  'msft',
+  'amzn',
+  'googl',
+  'meta',
+  'tsla',
+]);
 
 export type Page = {
   /** URL path, with trailing slash. */
@@ -131,6 +165,7 @@ const APP_PAGES: Page[] = [
   },
   {
     path: '/heatmap/',
+    ads: false,
     file: 'heatmap/index.html',
     view: 'heatmap',
     title: 'Heat map and bubble map: what is moving · Market Check',
@@ -214,6 +249,7 @@ const APP_PAGES: Page[] = [
   },
   {
     path: '/portfolio/',
+    ads: false,
     file: 'portfolio/index.html',
     view: 'portfolio',
     title: 'Portfolio and watchlist · Market Check',
@@ -289,10 +325,10 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
     description:
       'Answers to common questions about Market Check: where prices come from, why they can differ from a broker, how portfolio gains are worked out, accounts and data.',
   },
-  learn: {
-    title: 'Learn: guides to market data · Market Check',
+  'editorial-policy': {
+    title: 'Editorial & Fact-Checking Policy · Market Check',
     description:
-      'Plain guides to the numbers on Market Check: heat maps, price changes, market cap, indexes and ETFs, market hours, the Fear & Greed Index, portfolio tracking and reading news.',
+      'How Market Check researches, writes, verifies, reviews, and corrects every Investing Academy course and financial guide on marketcheck.money.',
   },
   'learn/heat-map': {
     title: 'How to read a heat map and a bubble map · Market Check',
@@ -337,7 +373,7 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
 };
 
 export function sitePages(opts: { content: Record<string, string> }): Page[] {
-  const pages = [...APP_PAGES];
+  const pages = [...APP_PAGES, ...buildLearnPages()];
 
   // Dedicated canonical comparison landing pages (/compare/<slug>/).
   for (const c of COMPARE_CATALOG) {
@@ -391,26 +427,54 @@ export function sitePages(opts: { content: Record<string, string> }): Page[] {
   };
   for (const a of ASSET_CATALOG) {
     const path = `/asset/${a.slug}/`;
+    const isFlagship = FLAGSHIP_ASSET_SLUGS.has(a.slug);
+    const shouldIndex = isFlagship || INDEX_LONGTAIL_ASSETS;
     const peers = peerEntriesFor(a);
     const comps = comparisonsForAsset(a.query, 3);
     const kw = kindWord[a.kind] ?? 'asset';
     const marketTab = a.kind === 'crypto' ? 'crypto' : a.kind === 'etf' ? 'etfs' : 'stocks';
     const peerLinks = peers.map((p) => `<a href="/asset/${p.slug}/">${esc(p.name)} (${esc(p.sym)})</a>`).join(', ');
     const compLinks = comps.map((c) => `<a href="/compare/${c.slug}/">${esc(c.shortTitle)}</a>`).join(' · ');
+    const prof = profileFor({
+      key: a.query,
+      kind: a.kind,
+      sym: a.sym,
+      name: a.name,
+      yahoo: a.yahoo,
+    });
+    const founderText = prof?.founders?.length
+      ? prof.founders.map((f) => f.name).join(', ')
+      : prof?.founder ?? '';
+    const profileHtml = prof
+      ? `<p><strong>Background on ${esc(a.name)}:</strong> ${esc(prof.purpose)}${prof.founded ? ` Established: ${esc(prof.founded)}.` : ''}${founderText ? ` Creator / Issuer: ${esc(founderText)}.` : ''}</p>`
+      : '';
+    const academyLink =
+      a.kind === 'crypto'
+        ? '<a href="/learn/crypto-fundamentals/">Crypto From Zero to Deep Understanding (Stage 4)</a>'
+        : a.kind === 'future'
+          ? '<a href="/learn/bonds-and-macro/gold-silver-oil-and-commodities/">Gold, Silver, Oil &amp; Commodities (Stage 3)</a>'
+          : a.slug === 'tlt'
+            ? '<a href="/learn/bonds-and-macro/bonds-101-duration-and-yield/">Bonds 101 &amp; Duration Math (Stage 3)</a>'
+            : '<a href="/learn/stocks-and-etfs/decoding-every-number-on-a-quote/">Decoding Every Number on an Asset Quote (Stage 2)</a>';
     pages.push({
       path,
       file: `asset/${a.slug}/index.html`,
       view: 'asset',
+      index: shouldIndex,
+      ads: shouldIndex,
       title: `${a.name} (${a.sym}) Live Price, Chart, Stats & News · Market Check`,
       description: `Track ${a.name} (${a.sym}) live price, interactive candlestick and line charts, 50/200-day moving averages, key statistics, and ranked news headlines on Market Check.`,
       body: intro(`${esc(a.name)} (${esc(a.sym)})`, [
         `Live price, interactive chart, multi-timeframe returns, key statistics, and ranked headlines for ${esc(a.name)} (${esc(a.sym)}), a ${kw} in ${esc(a.group)}.`,
+        prof ? prof.purpose : '',
         peerLinks ? `Related assets: ${peerLinks}.` : '',
       ].filter(Boolean)),
       guide: guide(
-        `How to track ${esc(a.name)} (${esc(a.sym)}) on Market Check`,
-        `<p>Use the chart above to inspect ${esc(a.name)} across multiple timeframes, switch between line and candlestick views, overlay 50-day and 200-day moving averages, or compare ${esc(a.sym)} directly against benchmarks like the S&amp;P 500, Bitcoin, or Gold.</p>
+        `How to evaluate ${esc(a.name)} (${esc(a.sym)}) on Market Check`,
+        `${profileHtml}
+        <p>Use the chart above to inspect ${esc(a.name)} across multiple timeframes, switch between line and candlestick views, overlay 50-day and 200-day moving averages, or compare ${esc(a.sym)} directly against benchmarks like the S&amp;P 500, Bitcoin, or Gold.</p>
         ${compLinks ? `<p><strong>Popular comparisons:</strong> ${compLinks}</p>` : ''}
+        <p><strong>Learn more in the Academy:</strong> Read ${academyLink} or explore our <a href="/learn/technical-analysis/">Charts &amp; Technical Analysis</a> course.</p>
         <p>You can add ${esc(a.sym)} to your browser-local <a href="/portfolio/">watchlist or portfolio</a> without creating an account, run a historical lump-sum or monthly <a href="/tools/?s=${encodeURIComponent(a.query)}">What-If backtest</a>, or browse all tracked <a href="/markets/?tab=${marketTab}">Markets</a>. Prices come from public third-party feeds and may be delayed; nothing here is financial advice.</p>`,
       ),
       jsonLd: [
@@ -453,17 +517,22 @@ export function sitePages(opts: { content: Record<string, string> }): Page[] {
             headline: meta.title.replace(/ · Market Check$/, ''),
             description: meta.description,
             url: `${SITE}${path}`,
+            dateModified: '2026-12-03',
+            author: { '@type': 'Organization', name: 'Market Check Editorial Team', url: `${SITE}/editorial-policy/` },
             publisher: { '@type': 'Organization', name: 'Market Check', logo: { '@type': 'ImageObject', url: `${SITE}/market-check-logo.png` } },
           }),
         ].join('\n')
       : undefined;
+    const learnHead = isLearn
+      ? `<p class="meta">By <strong>Market Check Editorial Team</strong> · Reviewed December 2026 · Part of <a href="/learn/">Market Check Investing Academy</a> (<a href="/editorial-policy/">Editorial standards</a>)</p>`
+      : '';
     pages.push({
       path,
       file: `${name}/index.html`,
       view: 'static',
       title: meta.title,
       description: meta.description,
-      body: `<article class="prose">${body}</article>`,
+      body: `<article class="prose">${learnHead}${body}</article>`,
       jsonLd: extraLd,
     });
   }
@@ -489,7 +558,11 @@ export function documentHtml(
   assets: { js: string; css: string; adsenseClient: string },
 ): string {
   const url = page.path === '/404.html' ? `${SITE}/` : `${SITE}${page.path}`;
-  const nav: NavId | null = page.view === 'static' || page.view === 'notfound' || page.view === 'asset' ? null : page.view;
+  const nav: NavId | null = page.path.startsWith('/learn/')
+    ? 'learn'
+    : page.view === 'static' || page.view === 'notfound' || page.view === 'asset'
+      ? null
+      : page.view;
   const title = esc(page.title);
   const desc = esc(page.description);
   const ogImg = page.ogImage ? `${SITE}${page.ogImage}` : `${SITE}/og-share.png?v=6`;

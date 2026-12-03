@@ -26,7 +26,7 @@ export const overviewView: View = {
           <a class="chip-toggle" href="#ov-tables">Market caps</a>
           <a class="chip-toggle" href="/compare/">Compare</a>
           <a class="chip-toggle" href="/tools/">Calculators</a>
-          <a class="chip-toggle" href="/heatmap/">Heat map</a>
+          <a class="chip-toggle" href="/learn/">Academy</a>
         </nav>
       </header>
 
@@ -62,6 +62,34 @@ export const overviewView: View = {
         <div class="card panel" id="ov-left"></div>
         <div class="card panel" id="ov-right"></div>
         <div class="card bubble-card" id="ov-bubbles"></div>
+      </section>
+
+      <section class="ov-academy card" aria-labelledby="ov-acad-h">
+        <div class="ov-acad-head">
+          <div>
+            <span class="lrn-eyebrow">Free Beginner-to-Pro Curriculum · 8 Courses · 40 Lessons</span>
+            <h2 id="ov-acad-h">Market Check Investing Academy</h2>
+            <p>Master stocks, ETFs, Treasury yields, Layer 1/Layer 2 crypto, technical analysis, options, futures &amp; perps, and DIY diversification—backed by 37 primary SEC, Fed, OCC &amp; university sources.</p>
+          </div>
+          <a class="btn btn-primary" href="/learn/">Explore all 8 courses →</a>
+        </div>
+        <div class="ov-acad-grid">
+          <a class="ov-acad-card" href="/learn/foundations/" style="--course-color:#2fd480">
+            <span class="lrn-stage-tag">Stage 1 · Beginner</span>
+            <strong>Investing Foundations &amp; Money Safety</strong>
+            <span>Emergency reserves, compounding, fees, order types &amp; avoiding costly mistakes.</span>
+          </a>
+          <a class="ov-acad-card" href="/learn/crypto-fundamentals/" style="--course-color:#f5b942">
+            <span class="lrn-stage-tag">Stage 4 · Intermediate</span>
+            <strong>Crypto Deep Dive: L1 vs. L2 &amp; Stablecoins</strong>
+            <span>Bitcoin, Ethereum rollups, FDV tokenomics, Spot ETFs &amp; hardware-wallet security.</span>
+          </a>
+          <a class="ov-acad-card" href="/learn/portfolio-mastery/" style="--course-color:#2ec4b6">
+            <span class="lrn-stage-tag">Stage 8 · Pro</span>
+            <strong>Be Your Own Financial Advisor</strong>
+            <span>True correlation, 3-Fund &amp; Core-Satellite blueprints, rebalancing, taxes &amp; IPS.</span>
+          </a>
+        </div>
       </section>
 
       ${adSlot('overview-mid')}

@@ -648,13 +648,14 @@ kbd {
     display: none;
   }
 }
-@media (min-width: 981px) and (max-width: 1100px) {
+@media (min-width: 981px) and (max-width: 1180px) {
   .topbar-in {
     gap: 10px;
   }
   .nav-link {
-    padding-left: 9px;
-    padding-right: 9px;
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 13.5px;
   }
   .logo-word {
     font-size: 18px;

@@ -6,6 +6,7 @@ import { startVisitTracking } from './data/visit';
 import { startRouter, viewForPath, type View, type ViewId } from './router';
 import { reportAuthError } from './ui/auth';
 import { openFromLocation } from './ui/drawer';
+import { startLearnEnhancements } from './ui/learn';
 import { startShell } from './ui/shell';
 import { assetView } from './views/asset';
 import { compareView } from './views/compare';
@@ -36,8 +37,9 @@ function boot(): void {
   startAlertMonitor();
   void bootstrap().then(startVisitTracking);
 
-  // Text pages (About, Privacy…) keep their server-written content; the app only runs the frame.
+  // Text pages (About, Privacy, Investing Academy…) keep their server-written content; enhance Learn interactivity when present.
   if (viewForPath(location.pathname)) startRouter(host, views);
+  else startLearnEnhancements();
 
   // ?q=SYMBOL opens that asset. Wait for the feeds so the symbol can be recognised.
   if (new URL(location.href).searchParams.get('q')) {

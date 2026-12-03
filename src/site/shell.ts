@@ -5,7 +5,7 @@
  */
 import { icon, logoMark } from '../lib/icons';
 
-export type NavId = 'overview' | 'markets' | 'heatmap' | 'compare' | 'tools' | 'portfolio' | 'news';
+export type NavId = 'overview' | 'markets' | 'heatmap' | 'compare' | 'tools' | 'portfolio' | 'news' | 'learn';
 
 /** `tab: false` keeps an entry out of the phone tab bar, which has room for six compact tabs. */
 export const NAV: { id: NavId; href: string; label: string; short: string; icon: (s?: number) => string; tab?: boolean }[] = [
@@ -16,12 +16,15 @@ export const NAV: { id: NavId; href: string; label: string; short: string; icon:
   { id: 'tools', href: '/tools/', label: 'Tools', short: 'Tools', icon: icon.bolt, tab: false },
   { id: 'portfolio', href: '/portfolio/', label: 'Portfolio', short: 'Portfolio', icon: icon.wallet },
   { id: 'news', href: '/news/', label: 'News', short: 'News', icon: icon.news },
+  { id: 'learn', href: '/learn/', label: 'Learn', short: 'Learn', icon: icon.info, tab: false },
 ];
 
 export const FOOT_LINKS: { href: string; label: string }[] = [
   { href: '/compare/', label: 'Compare' },
   { href: '/tools/', label: 'Calculators' },
-  { href: '/learn/', label: 'Learn' },
+  { href: '/learn/', label: 'Investing Academy' },
+  { href: '/learn/sources/', label: 'Free Resources' },
+  { href: '/editorial-policy/', label: 'Editorial policy' },
   { href: '/faq/', label: 'FAQ' },
   { href: '/about/', label: 'About' },
   { href: '/sources/', label: 'Sources & methods' },
