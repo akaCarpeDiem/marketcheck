@@ -4,7 +4,7 @@ import { addAlert, alerts, MAX_ALERTS, removeAlert, resetAlert } from '../data/a
 import { KIND_LABEL, lookup, priceText, refFromYahoo, type AssetRef } from '../data/assets';
 import { crypto, equities, quotes, sparks, wantQuotes, wantSparks, weekChanges } from '../data/market';
 import { portfolioSummary, type PortfolioSummary } from '../data/portfolio';
-import { addHolding, data, isWatched, syncState, toggleWatch, user } from '../data/user';
+import { addHolding, change, data, isWatched, syncState, toggleWatch, user } from '../data/user';
 import { esc, frame, html, on, raw, render } from '../lib/dom';
 import { ago, compact, dir, money, pct, plural, quantity, signedMoney } from '../lib/format';
 import { icon } from '../lib/icons';
@@ -243,6 +243,7 @@ export const portfolioView: View = {
                 <div class="card-tools">
                   <button type="button" class="btn btn-ghost btn-sm" data-pf="import-csv">Import CSV</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-pf="export-csv">Export CSV</button>
+                  <button type="button" class="btn btn-ghost btn-sm btn-danger" data-pf="clear-holdings">Clear all</button>
                 </div>
               </div>
               <div class="table-wrap"><table class="table pf-table">
@@ -384,6 +385,11 @@ export const portfolioView: View = {
           toast('Sample portfolio loaded! Edit or delete any row anytime.', 'good');
         } else if (act === 'export-csv') {
           exportPortfolioCsv();
+        } else if (act === 'clear-holdings') {
+          change((draft) => {
+            draft.holdings = [];
+          });
+          toast('All holdings cleared.');
         } else if (act === 'import-csv') {
           el.querySelector<HTMLInputElement>('[data-csv-file]')?.click();
         } else if (act === 'add-watch') {

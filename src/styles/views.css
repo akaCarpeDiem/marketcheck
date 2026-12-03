@@ -516,11 +516,15 @@ select.input {
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
+  line-height: 40px;
   background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%), linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
   background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
   background-size: 5px 5px;
   background-repeat: no-repeat;
   padding-right: 30px;
+}
+select.input::picker-icon {
+  display: none;
 }
 select.input option {
   background: var(--card);
@@ -3645,11 +3649,11 @@ svg.uw {
 .tool-inputs .seg {
   width: fit-content;
   align-self: flex-start;
-  height: 38px;
+  height: 42px;
   align-items: center;
 }
 .tool-inputs .seg-btn {
-  height: 30px;
+  height: 34px;
 }
 .tool-inputs-5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));

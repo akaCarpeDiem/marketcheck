@@ -1324,6 +1324,9 @@ th.is-sorted {
   background-size: 4px 4px;
   background-repeat: no-repeat;
 }
+.chip-select select::picker-icon {
+  display: none;
+}
 .chip-select select option {
   color: var(--text);
   background: var(--card);
