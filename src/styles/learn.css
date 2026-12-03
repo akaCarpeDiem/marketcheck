@@ -100,6 +100,43 @@
   color: #6d28d9;
 }
 
+.lrn-shell .btn:not(.btn-primary) {
+  border-color: var(--line-2);
+  background: var(--card-2);
+  color: var(--text);
+}
+.lrn-shell .btn:not(.btn-primary):hover {
+  border-color: var(--line-3);
+  background: var(--card-3);
+}
+:root[data-theme='light'] .lrn-shell .btn:not(.btn-primary) {
+  background: var(--card);
+  border-color: var(--line-2);
+  color: var(--text);
+  box-shadow: var(--shadow-1);
+}
+:root[data-theme='light'] .lrn-shell .btn:not(.btn-primary):hover {
+  background: var(--card-2);
+  border-color: var(--line-3);
+}
+:root[data-theme='light'] .lrn-stage-tag {
+  background: color-mix(in srgb, var(--course-color, var(--brand)) 14%, #ffffff);
+  color: color-mix(in srgb, var(--course-color, var(--brand)) 62%, #000000);
+  border-color: color-mix(in srgb, var(--course-color, var(--brand)) 40%, transparent);
+}
+:root[data-theme='light'] .lrn-stage-num,
+:root[data-theme='light'] .lrn-sec-num {
+  color: color-mix(in srgb, var(--course-color, var(--brand)) 62%, #000000);
+}
+:root[data-theme='light'] .lrn-stage-pill {
+  background: #ffffff;
+  border-color: var(--line-2);
+  box-shadow: var(--shadow-1);
+}
+:root[data-theme='light'] .lrn-stage-meta {
+  color: var(--text-2);
+}
+
 /* ── Progress Ring ── */
 .lrn-ring {
   position: relative;
