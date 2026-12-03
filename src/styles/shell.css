@@ -798,9 +798,15 @@ kbd {
     width: 32px;
     height: 32px;
     padding: 0;
+    gap: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
   .signin-btn .ico {
     display: block;
+    width: 16px;
+    height: 16px;
   }
   .signin-btn span {
     display: none;

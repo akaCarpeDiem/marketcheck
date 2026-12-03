@@ -219,7 +219,7 @@ function dayHtml(): string {
         <div class="day-actions">
           <button type="button" class="btn btn-primary btn-sm" data-day="search">${raw(icon.search(14))} Find something to watch</button>
           <button type="button" class="btn btn-outline btn-sm" data-day="sample">Try sample</button>
-          ${raw(user.get() ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-day="signin">Sign in</button>')}
+          ${raw(user.get() ? '' : '<button type="button" class="btn btn-outline btn-sm" data-day="signin">Sign in</button>')}
         </div>
       </div>`;
   }

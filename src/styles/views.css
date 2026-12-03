@@ -513,12 +513,18 @@
   gap: 12px;
 }
 select.input {
+  -webkit-appearance: none;
+  -moz-appearance: none;
   appearance: none;
   background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%), linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
-  background-position: calc(100% - 17px) 18px, calc(100% - 12px) 18px;
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
   background-size: 5px 5px;
   background-repeat: no-repeat;
   padding-right: 30px;
+}
+select.input option {
+  background: var(--card);
+  color: var(--text);
 }
 .chips {
   display: flex;
@@ -874,6 +880,10 @@ select.input {
   margin-bottom: 12px;
 }
 .chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   height: 30px;
   padding: 0 12px;
   border-radius: 999px;
@@ -882,6 +892,8 @@ select.input {
   color: var(--text-2);
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
 .chip-toggle:hover {
@@ -3467,6 +3479,9 @@ svg.uw {
 .asset-chart-card {
   padding: 14px var(--pad) 16px;
 }
+.asset-chart-card .chart-hint {
+  margin-top: 8px;
+}
 .asset-chart {
   height: 360px;
   margin-top: 10px;
@@ -3529,12 +3544,22 @@ svg.uw {
 }
 .verdict-card {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   padding: 14px var(--pad);
   margin-bottom: var(--gap);
   background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 8%, var(--card)), var(--card) 60%);
   border-color: var(--brand-line);
+}
+.verdict-card .tag {
+  flex: none;
+}
+@media (max-width: 600px) {
+  .verdict-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
 }
 .verdict-card p {
   font-size: 14px;
@@ -3616,6 +3641,15 @@ svg.uw {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   align-items: end;
+}
+.tool-inputs .seg {
+  width: fit-content;
+  align-self: flex-start;
+  height: 38px;
+  align-items: center;
+}
+.tool-inputs .seg-btn {
+  height: 30px;
 }
 .tool-inputs-5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));

@@ -78,6 +78,7 @@
 .tag {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   height: 20px;
   padding: 0 7px;
   border-radius: 6px;
@@ -85,6 +86,7 @@
   color: var(--text-2);
   font-size: 11px;
   font-weight: 600;
+  line-height: 1;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -99,11 +101,13 @@
 .pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   height: 24px;
   padding: 0 9px;
   border-radius: 999px;
   font-weight: 600;
   font-size: 12.5px;
+  line-height: 1;
   white-space: nowrap;
 }
 .pill.up {
@@ -127,6 +131,10 @@
   max-width: 100%;
 }
 .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   height: 26px;
   min-width: 34px;
   padding: 0 10px;
@@ -134,6 +142,7 @@
   color: var(--text-2);
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
   transition: background 0.15s, color 0.15s;
 }
@@ -152,6 +161,8 @@
   overflow-x: auto;
   scrollbar-width: none;
   max-width: 100%;
+}
+.news-tabs.seg-scroll {
   -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent);
   mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent);
   padding-right: 18px;
@@ -1299,6 +1310,8 @@ th.is-sorted {
   color: var(--text-3);
 }
 .chip-select select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
   appearance: none;
   border: 0;
   background: transparent;
