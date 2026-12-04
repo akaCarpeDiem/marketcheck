@@ -38,23 +38,36 @@ export async function onRequestGet(context: {
         : normalizeNewsletterModules(rawModules.split(','));
 
   const origin = publicOrigin(request, env);
-  const snap = await getWeeklyDigestSnapshot(env, origin, waitUntil);
+  try {
+    const snap = await getWeeklyDigestSnapshot(env, origin, waitUntil);
+    const rendered = renderWeeklyDigestEmail(snap, {
+      origin,
+      assets,
+      modules,
+      prefsUrl: `${origin}/newsletter/`,
+      unsubscribeUrl: `${origin}/newsletter/`,
+      isPreview: true,
+    });
 
-  const rendered = renderWeeklyDigestEmail(snap, {
-    origin,
-    assets,
-    modules,
-    prefsUrl: `${origin}/newsletter/`,
-    unsubscribeUrl: `${origin}/newsletter/`,
-    isPreview: true,
-  });
-
-  return new Response(rendered.html, {
-    status: 200,
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=180',
-      'X-Robots-Tag': 'noindex, nofollow',
-    },
-  });
+    return new Response(rendered.html, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=180',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    });
+  } catch (e) {
+    console.error('newsletter preview failed', e);
+    return new Response(
+      '<!DOCTYPE html><html><body style="font-family:system-ui,sans-serif;padding:24px;color:#334155;"><h2>Live preview temporarily busy</h2><p>Market feeds are refreshing. Please reload in a few seconds.</p></body></html>',
+      {
+        status: 503,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      },
+    );
+  }
 }

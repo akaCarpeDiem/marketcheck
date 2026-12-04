@@ -4,11 +4,11 @@
  * ranked financial news, Crypto Fear & Greed, market breadth, and upcoming
  * FOMC/holiday dates directly from Market Check's existing shared modules.
  */
-import type { AssetPageEntry } from '../../src/site/catalog';
+import { ASSET_CATALOG, type AssetPageEntry } from '../../src/site/catalog';
 import { brandsIn } from '../../src/lib/brands';
-import { getCryptoUniverse, isMoverCandidate, type Coin } from './cryptoUniverse';
+import { isMoverCandidate, type Coin } from './cryptoUniverse';
 import { cached, type KvLike, type WaitUntil } from './edgeCache';
-import { getEquityUniverse, type Equity } from './equityUniverse';
+import type { Equity } from './equityUniverse';
 import {
   FOMC_DECISION_DAYS,
   dateKey,
@@ -17,7 +17,7 @@ import {
   marketHolidays,
   thirdFriday,
 } from './marketCalendar';
-import { buildBoard, type BoardStory } from './newsBoard';
+import type { BoardStory } from './newsBoard';
 import type { BestGroup } from './bestBuys';
 import { fetchSparkAll } from './yahoo';
 import {
@@ -194,28 +194,6 @@ function upcomingCalendarEvents(now = Date.now()): CalendarEvent[] {
   return events.slice(0, 5);
 }
 
-async function fetchMoodReading(): Promise<{ value: number; label: string; prevWeek: number | null } | null> {
-  try {
-    const res = await fetch('https://api.alternative.me/fng/?limit=8&format=json', {
-      headers: { Accept: 'application/json', 'User-Agent': 'MarketCheckDash/1.0 (+https://marketcheck.money)' },
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data?: Array<{ value?: string; value_classification?: string }> };
-    const first = json.data?.[0];
-    if (!first) return null;
-    const val = Number(first.value);
-    const prev = json.data?.[7] ? Number(json.data[7].value) : null;
-    if (!Number.isFinite(val)) return null;
-    return {
-      value: val,
-      label: first.value_classification || '',
-      prevWeek: prev != null && Number.isFinite(prev) ? prev : null,
-    };
-  } catch {
-    return null;
-  }
-}
-
 async function readDailyBestTrades(kv: KvLike | undefined, now: number): Promise<{
   days: DayBestTrade[];
   biggest: WeeklyDigestSnapshot['biggestTradeOfWeek'];
@@ -278,45 +256,70 @@ function pctFromCloses(closes: number[] | undefined, lookbackBars: number): { pr
   return { price: last, ch };
 }
 
+async function fetchLocalJson<T>(url: string, fallback: T): Promise<T> {
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json', 'User-Agent': 'MarketCheckDigest/1.0 (+https://marketcheck.money)' },
+    });
+    if (!res.ok) return fallback;
+    return (await res.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 async function loadFreshWeeklySnapshot(
   env: { LAYOUTS?: KvLike; REDDIT_CLIENT_ID?: string; REDDIT_CLIENT_SECRET?: string } | undefined,
   origin: string,
-  waitUntil?: WaitUntil,
+  _waitUntil?: WaitUntil,
 ): Promise<WeeklyDigestSnapshot> {
   const now = Date.now();
+  const base = origin.replace(/\/+$/, '');
   const macroSyms = ['^GSPC', '^IXIC', '^DJI', '^TNX', '^VIX', 'GC=F', 'SI=F', 'CL=F'];
 
-  const [eqRes, crRes, macroSparks, mood, bestTrades, newsBoards] = await Promise.all([
-    getEquityUniverse(env, waitUntil).catch(() => ({ items: [] as Equity[], at: now, stale: true, source: 'yahoo' as const })),
-    getCryptoUniverse(env, waitUntil).catch(() => ({ items: [] as Coin[], at: now, stale: true, source: 'coingecko' as const })),
+  // Use Market Check's own edge-cached API endpoints so we stay far below the
+  // Cloudflare Workers 50-subrequest limit (7 lightweight subrequests total).
+  const [eqRes, crRes, moodRes, macroSparks, bestTrades, newsBoards] = await Promise.all([
+    fetchLocalJson<{ items?: Equity[] }>(`${base}/api/equities`, { items: [] }),
+    fetchLocalJson<{ items?: Coin[] }>(`${base}/api/cryptos?limit=250`, { items: [] }),
+    fetchLocalJson<{ ok?: boolean; now?: { value?: number; label?: string }; week?: { value?: number } | null }>(
+      `${base}/api/mood`,
+      {},
+    ),
     fetchSparkAll(macroSyms, '1mo', '1d').catch(() => new Map()),
-    fetchMoodReading(),
     readDailyBestTrades(env?.LAYOUTS, now),
     Promise.all(
-      (['markets', 'investing', 'crypto', 'commodities'] as const).map((topic) =>
-        buildBoard({
-          topic,
-          board: 'week',
-          kv: env?.LAYOUTS ?? null,
-          fetchFn: (u, init) => fetch(u, init),
-          origin,
-          waitUntil,
-        }).catch(() => ({ stories: [] as BoardStory[], topic })),
-      ),
+      (['markets', 'investing', 'crypto'] as const).map(async (topic) => {
+        const data = await fetchLocalJson<{ stories?: BoardStory[] }>(
+          `${base}/api/newsboard?topic=${topic}&board=week`,
+          { stories: [] },
+        );
+        return { topic, stories: Array.isArray(data.stories) ? data.stories : [] };
+      }),
     ),
   ]);
 
+  const eqItems = Array.isArray(eqRes.items) ? eqRes.items : [];
+  const crItems = Array.isArray(crRes.items) ? crRes.items : [];
+  const mood =
+    moodRes.ok && moodRes.now && typeof moodRes.now.value === 'number'
+      ? {
+          value: moodRes.now.value,
+          label: moodRes.now.label || '',
+          prevWeek: typeof moodRes.week?.value === 'number' ? moodRes.week.value : null,
+        }
+      : null;
+
   const eqBySym = new Map<string, Equity>();
-  for (const e of eqRes.items) eqBySym.set(e.symbol.toUpperCase(), e);
+  for (const e of eqItems) eqBySym.set(e.symbol.toUpperCase(), e);
   const crBySym = new Map<string, Coin>();
   const crById = new Map<string, Coin>();
-  for (const c of crRes.items) {
+  for (const c of crItems) {
     crById.set(c.id.toLowerCase(), c);
     if (!crBySym.has(c.symbol.toUpperCase())) crBySym.set(c.symbol.toUpperCase(), c);
   }
 
   // Build lookup map for all 205+ catalog assets
-  const { ASSET_CATALOG } = await import('../../src/site/catalog');
   const quotesBySlug: Record<string, AssetDigestQuote> = {};
   for (const entry of ASSET_CATALOG) {
     let price: number | null = null;
@@ -327,8 +330,8 @@ async function loadFreshWeeklySnapshot(
       const coin = crById.get(id) ?? crBySym.get(entry.sym.toUpperCase());
       if (coin) {
         price = coin.price;
-        change7d = coin.ch['7d'];
-        change1d = coin.ch['24h'];
+        change7d = coin.ch?.['7d'] ?? null;
+        change1d = coin.ch?.['24h'] ?? null;
       }
     } else if (entry.yahoo && macroSparks.has(entry.yahoo)) {
       const s = macroSparks.get(entry.yahoo);
@@ -341,8 +344,8 @@ async function loadFreshWeeklySnapshot(
       const eq = eqBySym.get(entry.yahoo.toUpperCase());
       if (eq) {
         price = eq.price;
-        change7d = eq.ch['7d'];
-        change1d = eq.ch['24h'];
+        change7d = eq.ch?.['7d'] ?? null;
+        change1d = eq.ch?.['24h'] ?? null;
       }
     }
     quotesBySlug[entry.slug] = {
@@ -368,15 +371,15 @@ async function loadFreshWeeklySnapshot(
   const macro: MacroMetric[] = [
     { label: 'S&P 500', sym: 'SPX', slug: 'sp500', price: spx.price, change7d: spx.ch },
     { label: 'Nasdaq', sym: 'IXIC', slug: 'nasdaq', price: ixic.price, change7d: ixic.ch },
-    { label: 'Bitcoin', sym: 'BTC', slug: 'btc', price: btc?.price ?? null, change7d: btc?.ch['7d'] ?? null },
+    { label: 'Bitcoin', sym: 'BTC', slug: 'btc', price: btc?.price ?? null, change7d: btc?.ch?.['7d'] ?? null },
     { label: 'Gold', sym: 'GC=F', slug: 'gold', price: gld.price, change7d: gld.ch },
     { label: 'WTI Oil', sym: 'CL=F', slug: 'oil', price: oil.price, change7d: oil.ch },
     { label: '10Y Yield', sym: '^TNX', slug: 'tlt', price: tnx.price, change7d: tnx.ch, isYield: true },
   ];
 
   // Weekly breadth
-  const eqWith7d = eqRes.items.filter((e) => e.kind === 'stock' && e.ch['7d'] != null);
-  const crWith7d = crRes.items.filter((c) => isMoverCandidate(c) && c.ch['7d'] != null);
+  const eqWith7d = eqItems.filter((e) => e.kind === 'stock' && e.ch?.['7d'] != null);
+  const crWith7d = crItems.filter((c) => isMoverCandidate(c) && c.ch?.['7d'] != null);
   const stocksUpPct = eqWith7d.length
     ? Math.round((eqWith7d.filter((e) => (e.ch['7d'] ?? 0) > 0).length / eqWith7d.length) * 100)
     : null;
