@@ -469,7 +469,7 @@
   color: var(--text-3);
 }
 .nl-preview-frame-wrap {
-  background: #080a0f;
+  background: #ffffff;
   height: 820px;
 }
 .nl-preview-frame {
@@ -477,7 +477,7 @@
   height: 100%;
   border: 0;
   display: block;
-  background: #080a0f;
+  background: #ffffff;
 }
 
 /* ── Promo Banner (Overview & /learn/) ── */
