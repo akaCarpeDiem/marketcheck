@@ -22,6 +22,7 @@ export const NAV: { id: NavId; href: string; label: string; short: string; icon:
 export const FOOT_LINKS: { href: string; label: string }[] = [
   { href: '/compare/', label: 'Compare' },
   { href: '/tools/', label: 'Calculators' },
+  { href: '/newsletter/', label: 'Weekly Digest' },
   { href: '/learn/', label: 'Investing Academy' },
   { href: '/learn/sources/', label: 'Free Resources' },
   { href: '/editorial-policy/', label: 'Editorial policy' },

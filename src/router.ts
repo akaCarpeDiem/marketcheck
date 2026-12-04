@@ -5,7 +5,7 @@ import { signal } from './lib/store';
 import { assetEntryBySlug, compareEntryBySlug } from './site/catalog';
 import type { NavId } from './site/shell';
 
-export type ViewId = Exclude<NavId, 'learn'> | 'asset';
+export type ViewId = Exclude<NavId, 'learn'> | 'asset' | 'newsletter';
 
 export type View = {
   /** Draw into `el`. Return a function that cleans up when the view goes away. */
@@ -20,6 +20,7 @@ const ROUTES: Record<string, ViewId> = {
   '/tools/': 'tools',
   '/portfolio/': 'portfolio',
   '/news/': 'news',
+  '/newsletter/': 'newsletter',
 };
 
 const TITLES: Record<ViewId, string> = {
@@ -31,6 +32,7 @@ const TITLES: Record<ViewId, string> = {
   portfolio: 'Portfolio and watchlist · Market Check',
   news: 'News Leaderboard: the biggest money stories, ranked · Market Check',
   asset: 'Asset details · Market Check',
+  newsletter: 'Weekly Market Digest — Custom 10-Asset Monday Briefing · Market Check',
 };
 
 export const currentView = signal<ViewId | null>(null);

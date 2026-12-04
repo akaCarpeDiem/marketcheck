@@ -92,6 +92,17 @@ export const overviewView: View = {
         </div>
       </section>
 
+      <section class="nl-promo card" aria-labelledby="ov-nl-h">
+        <div>
+          <span class="lrn-eyebrow">Free Personalized Monday Briefing</span>
+          <h2 id="ov-nl-h">Get Your Custom 10-Asset Weekly Market Digest</h2>
+          <p>Pick up to 10 stocks, ETFs, crypto, or commodities for weekly prices &amp; matched news—plus day-by-day Best Trades from last week, top ranked financial stories, Fear &amp; Greed, and Fed dates.</p>
+        </div>
+        <div class="nl-promo-actions">
+          <a class="btn btn-primary" href="/newsletter/">Build My Free Digest →</a>
+        </div>
+      </section>
+
       ${adSlot('overview-mid')}
 
       ${adSlot('overview-foot')}

@@ -1,0 +1,63 @@
+name: Weekly Market Digest
+
+on:
+  schedule:
+    # Mondays at 13:00 UTC (5:00 AM PT / 8:00 AM ET, right before U.S. market open)
+    - cron: '0 13 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (compile snapshot & count subscribers without emailing anyone)'
+        required: false
+        default: true
+        type: boolean
+      test_to:
+        description: 'Optional: send a single test digest to this email address instead of all subscribers'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: weekly-market-digest
+  cancel-in-progress: false
+
+jobs:
+  send-weekly-digest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Market Check Weekly Digest
+        env:
+          DIGEST_SECRET: ${{ secrets.DIGEST_SECRET }}
+          SITE_URL: https://marketcheck.money
+          DRY_RUN: ${{ inputs.dry_run }}
+          TEST_TO: ${{ inputs.test_to }}
+        run: |
+          if [ -z "${DIGEST_SECRET}" ]; then
+            echo "::notice::DIGEST_SECRET repository secret is not set yet. Add DIGEST_SECRET to both Cloudflare Pages and GitHub Actions Secrets to enable automated sends."
+            exit 0
+          fi
+
+          PAYLOAD="{}"
+          if [ -n "${TEST_TO}" ]; then
+            if [ "${DRY_RUN}" = "true" ]; then
+              PAYLOAD=$(node -e 'console.log(JSON.stringify({ testTo: process.env.TEST_TO, dryRun: true }))')
+            else
+              PAYLOAD=$(node -e 'console.log(JSON.stringify({ testTo: process.env.TEST_TO }))')
+            fi
+          elif [ "${DRY_RUN}" = "true" ]; then
+            PAYLOAD='{"dryRun":true}'
+          fi
+
+          echo "Calling ${SITE_URL}/api/newsletter/send..."
+          RESP=$(curl -sS -w "\nHTTP_STATUS:%{http_code}" -X POST "${SITE_URL}/api/newsletter/send" \
+            -H "Authorization: Bearer ${DIGEST_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "${PAYLOAD}")
+
+          BODY=$(echo "${RESP}" | sed '$d')
+          CODE=$(echo "${RESP}" | tail -n 1 | sed 's/HTTP_STATUS://')
+          echo "HTTP ${CODE}: ${BODY}"
+
+          if [ "${CODE}" -lt 200 ] || [ "${CODE}" -ge 300 ]; then
+            exit 1
+          fi

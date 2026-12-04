@@ -49,7 +49,7 @@ export type Page = {
   /** File written under dist/. */
   file: string;
   /** App view that takes over <main>, or "static" for text pages. */
-  view: NavId | 'asset' | 'static' | 'notfound';
+  view: NavId | 'asset' | 'newsletter' | 'static' | 'notfound';
   title: string;
   description: string;
   /** Text shown inside <main> before the app starts (and to crawlers). */
@@ -292,6 +292,32 @@ const APP_PAGES: Page[] = [
       <p><strong>Keeping up.</strong> Tick a story as read, or just open it, and the page tracks how far you are through each topic. That record stays in your browser and is never sent anywhere. Prefer a plain list? The latest headlines are one click away at the bottom of the page.</p>
       <p><strong>Reading the news well.</strong> A big story is not the same as an important or true one. Before reacting, open the story and check the actual numbers against the <a href="/markets/">prices</a>. More tips in <a href="/learn/reading-market-news/">Reading market news</a>. A story appearing here is not an endorsement and nothing on this page is financial advice.</p>`,
     ),
+  },
+  {
+    path: '/newsletter/',
+    file: 'newsletter/index.html',
+    view: 'newsletter',
+    title: 'Weekly Market Digest — Custom 10-Asset Monday Briefing · Market Check',
+    description:
+      'Build your own free Monday morning financial digest: pick up to 10 stocks, ETFs, crypto, or commodities for weekly prices and matched headlines, plus day-by-day Best Trades, weekly movers, and Fed dates.',
+    body: intro('Market Check Weekly Digest', [
+      'A free, customizable Monday morning email briefing covering up to 10 assets of your choice—with weekly price moves and asset-specific news—alongside global macro pulse, day-by-day verified Best Trades from last week, top ranked financial stories, upcoming Federal Reserve dates, and a weekly Investing Academy lesson.',
+      'Double opt-in, 1-click preference editing, and 1-click unsubscribe anytime. Educational market data only; not financial advice.',
+    ]),
+    guide: guide(
+      'How the Weekly Market Digest works',
+      `<p>Every Monday morning before U.S. stock markets open, Market Check compiles a single snapshot of the past week across stocks, ETFs, crypto, commodities, and ranked financial news—and builds a personalized briefing around the exact assets and extra sections you selected.</p>
+      <ul>
+        <li><strong>Up to 10 personal assets:</strong> Track any mix of stocks, ETFs, cryptocurrencies, indexes, or commodities from our 205+ asset catalog, complete with 7-day returns and matched headlines from the Past-Week News Leaderboard.</li>
+        <li><strong>Day-by-Day Best Trades:</strong> See every day’s #1 verified stock trade and #1 verified crypto trade from the previous seven days, plus the single biggest gain of the week.</li>
+        <li><strong>Full control:</strong> Toggle any bonus module on or off, import tickers straight from your browser watchlist/portfolio, preview your live email before subscribing, and edit preferences or unsubscribe in one click from any email.</li>
+      </ul>
+      <p>Not financial advice. Market data comes from public third-party sources and may be delayed. See our <a href="/privacy/">Privacy Policy</a> and <a href="/editorial-policy/">Editorial Policy</a>.</p>`,
+    ),
+    jsonLd: breadcrumbLd([
+      ['Overview', '/'],
+      ['Weekly Market Digest', '/newsletter/'],
+    ]),
   },
 ];
 
@@ -560,7 +586,7 @@ export function documentHtml(
   const url = page.path === '/404.html' ? `${SITE}/` : `${SITE}${page.path}`;
   const nav: NavId | null = page.path.startsWith('/learn/')
     ? 'learn'
-    : page.view === 'static' || page.view === 'notfound' || page.view === 'asset'
+    : page.view === 'static' || page.view === 'notfound' || page.view === 'asset' || page.view === 'newsletter'
       ? null
       : page.view;
   const title = esc(page.title);

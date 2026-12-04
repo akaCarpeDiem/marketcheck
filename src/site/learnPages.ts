@@ -304,6 +304,17 @@ function buildHubPage(): Page {
       <div class="lrn-guide-grid">${dashGuidesHtml}</div>
     </section>
 
+    <section class="nl-promo" aria-labelledby="lrn-nl-h">
+      <div>
+        <span class="lrn-eyebrow">Free Weekly Briefing</span>
+        <h2 id="lrn-nl-h">Stay Sharp With the Custom 10-Asset Weekly Market Digest</h2>
+        <p>Pick up to 10 stocks, ETFs, crypto, or commodities and get Monday morning price moves, asset-specific headlines, day-by-day Best Trades, macro pulse, and a weekly Academy takeaway—free, double opt-in, 1-click unsubscribe.</p>
+      </div>
+      <div class="nl-promo-actions">
+        <a class="btn btn-primary" href="/newsletter/">Customize My Digest →</a>
+      </div>
+    </section>
+
     ${renderDisclaimer()}
   </div>`;
 

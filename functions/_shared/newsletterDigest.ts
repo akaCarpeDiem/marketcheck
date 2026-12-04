@@ -1,0 +1,892 @@
+/**
+ * Weekly Market Digest data builder + responsive HTML/text email renderer.
+ * Pulls live prices, 7-day returns, KV daily Best Trades archive, Past-Week
+ * ranked financial news, Crypto Fear & Greed, market breadth, and upcoming
+ * FOMC/holiday dates directly from Market Check's existing shared modules.
+ */
+import type { AssetPageEntry } from '../../src/site/catalog';
+import { brandsIn } from '../../src/lib/brands';
+import { getCryptoUniverse, isMoverCandidate, type Coin } from './cryptoUniverse';
+import { cached, type KvLike, type WaitUntil } from './edgeCache';
+import { getEquityUniverse, type Equity } from './equityUniverse';
+import {
+  FOMC_DECISION_DAYS,
+  dateKey,
+  etParts,
+  marketEarlyCloses,
+  marketHolidays,
+  thirdFriday,
+} from './marketCalendar';
+import { buildBoard, type BoardStory } from './newsBoard';
+import type { BestGroup } from './bestBuys';
+import { fetchSparkAll } from './yahoo';
+import {
+  isoWeekKey,
+  resolveDigestAssets,
+  weeklyAcademySpotlight,
+  type AcademySpotlight,
+  type DigestModuleId,
+} from './newsletterConfig';
+
+export interface MacroMetric {
+  label: string;
+  sym: string;
+  slug: string;
+  price: number | null;
+  change7d: number | null;
+  isYield?: boolean;
+}
+
+export interface DayBestTrade {
+  day: string;
+  dayLabel: string;
+  stock: { sym: string; name: string; pct: number; open: number; close: number } | null;
+  crypto: { sym: string; name: string; pct: number; open: number; close: number } | null;
+}
+
+export interface WeeklyMoverRow {
+  sym: string;
+  name: string;
+  slug?: string;
+  price: number | null;
+  change7d: number;
+  kind: 'stock' | 'crypto';
+}
+
+export interface DigestNewsItem {
+  title: string;
+  url: string;
+  source: string;
+  heat: number;
+  topic: string;
+  publishedAt?: string;
+}
+
+export interface CalendarEvent {
+  date: string;
+  label: string;
+  kind: 'fomc' | 'holiday' | 'early' | 'opex';
+}
+
+export interface AssetDigestQuote {
+  slug: string;
+  sym: string;
+  name: string;
+  kind: AssetPageEntry['kind'];
+  group: string;
+  price: number | null;
+  change7d: number | null;
+  change1d: number | null;
+}
+
+export interface WeeklyDigestSnapshot {
+  generatedAt: string;
+  weekKey: string;
+  weekRangeLabel: string;
+  macro: MacroMetric[];
+  mood: { value: number; label: string; prevWeek: number | null } | null;
+  breadth: {
+    stocksUpPct: number | null;
+    cryptoUpPct: number | null;
+  };
+  quotesBySlug: Record<string, AssetDigestQuote>;
+  bestTradesByDay: DayBestTrade[];
+  biggestTradeOfWeek: {
+    kind: 'Stock' | 'Crypto';
+    dayLabel: string;
+    sym: string;
+    name: string;
+    pct: number;
+  } | null;
+  weeklyMovers: {
+    stockGainers: WeeklyMoverRow[];
+    stockLosers: WeeklyMoverRow[];
+    cryptoGainers: WeeklyMoverRow[];
+    cryptoLosers: WeeklyMoverRow[];
+  };
+  topStories: DigestNewsItem[];
+  allWeekStories: DigestNewsItem[];
+  calendar: CalendarEvent[];
+  academy: AcademySpotlight;
+}
+
+const esc = (s: string): string =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function fmtPrice(v: number | null, isYield = false): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  if (isYield) return `${v.toFixed(2)}%`;
+  if (v >= 1000) return `$${v.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  if (v >= 10) return `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (v >= 1) return `$${v.toFixed(2)}`;
+  if (v >= 0.01) return `$${v.toFixed(4)}`;
+  return `$${v.toFixed(6)}`;
+}
+
+function fmtPct(v: number | null): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const sign = v > 0 ? '+' : '';
+  return `${sign}${v.toFixed(1)}%`;
+}
+
+function pctColor(v: number | null): string {
+  if (v == null || !Number.isFinite(v)) return '#64748b';
+  if (v > 0.05) return '#059669';
+  if (v < -0.05) return '#dc2626';
+  return '#64748b';
+}
+
+function pctBg(v: number | null): string {
+  if (v == null || !Number.isFinite(v)) return '#f1f5f9';
+  if (v > 0.05) return '#ecfdf5';
+  if (v < -0.05) return '#fef2f2';
+  return '#f1f5f9';
+}
+
+function shortDayLabel(isoDay: string): string {
+  const [y, m, d] = isoDay.split('-').map(Number);
+  if (!y || !m || !d) return isoDay;
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+function last7DayKeys(now = Date.now()): string[] {
+  const keys: string[] = [];
+  for (let i = 1; i <= 7; i++) {
+    const dt = new Date(now - i * 86_400_000);
+    keys.push(dt.toISOString().slice(0, 10));
+  }
+  return keys;
+}
+
+function upcomingCalendarEvents(now = Date.now()): CalendarEvent[] {
+  const et = etParts(now);
+  const startKey = et.key;
+  const endDate = new Date(now + 21 * 86_400_000);
+  const endKey = dateKey(endDate.getUTCFullYear(), endDate.getUTCMonth() + 1, endDate.getUTCDate());
+  const years = Array.from(new Set([et.y, endDate.getUTCFullYear()]));
+  const events: CalendarEvent[] = [];
+
+  for (const d of FOMC_DECISION_DAYS) {
+    if (d >= startKey && d <= endKey) {
+      events.push({ date: d, label: 'Federal Reserve (FOMC) Rate Decision — 2:00 PM ET', kind: 'fomc' });
+    }
+  }
+  for (const y of years) {
+    for (const [d, name] of marketHolidays(y)) {
+      if (d >= startKey && d <= endKey) {
+        events.push({ date: d, label: `U.S. Markets Closed — ${name}`, kind: 'holiday' });
+      }
+    }
+    for (const [d, name] of marketEarlyCloses(y)) {
+      if (d >= startKey && d <= endKey) {
+        events.push({ date: d, label: `Early Close (1:00 PM ET) — ${name}`, kind: 'early' });
+      }
+    }
+    for (let m = 1; m <= 12; m++) {
+      const opex = thirdFriday(y, m);
+      if (opex >= startKey && opex <= endKey) {
+        events.push({ date: opex, label: 'Monthly Equity Options Expiration (OpEx)', kind: 'opex' });
+      }
+    }
+  }
+  events.sort((a, b) => a.date.localeCompare(b.date));
+  return events.slice(0, 5);
+}
+
+async function fetchMoodReading(): Promise<{ value: number; label: string; prevWeek: number | null } | null> {
+  try {
+    const res = await fetch('https://api.alternative.me/fng/?limit=8&format=json', {
+      headers: { Accept: 'application/json', 'User-Agent': 'MarketCheckDash/1.0 (+https://marketcheck.money)' },
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { data?: Array<{ value?: string; value_classification?: string }> };
+    const first = json.data?.[0];
+    if (!first) return null;
+    const val = Number(first.value);
+    const prev = json.data?.[7] ? Number(json.data[7].value) : null;
+    if (!Number.isFinite(val)) return null;
+    return {
+      value: val,
+      label: first.value_classification || '',
+      prevWeek: prev != null && Number.isFinite(prev) ? prev : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function readDailyBestTrades(kv: KvLike | undefined, now: number): Promise<{
+  days: DayBestTrade[];
+  biggest: WeeklyDigestSnapshot['biggestTradeOfWeek'];
+}> {
+  if (!kv) return { days: [], biggest: null };
+  const keys = last7DayKeys(now);
+  const days: DayBestTrade[] = [];
+  let biggest: WeeklyDigestSnapshot['biggestTradeOfWeek'] = null;
+
+  await Promise.all(
+    keys.map(async (day) => {
+      const [sRaw, cRaw] = await Promise.all([
+        kv.get(`best:v2:stocks:${day}`).catch(() => null),
+        kv.get(`best:v3:crypto:${day}`).catch(() => null),
+      ]);
+      const parseTop = (raw: string | null) => {
+        if (!raw) return null;
+        try {
+          const g = JSON.parse(raw) as BestGroup;
+          const top = g.items?.[0];
+          if (!top || !Number.isFinite(top.pct)) return null;
+          return {
+            sym: top.sym,
+            name: top.name,
+            pct: top.pct,
+            open: top.open,
+            close: top.close,
+          };
+        } catch {
+          return null;
+        }
+      };
+      const stock = parseTop(sRaw);
+      const crypto = parseTop(cRaw);
+      if (stock || crypto) {
+        days.push({ day, dayLabel: shortDayLabel(day), stock, crypto });
+      }
+    }),
+  );
+
+  days.sort((a, b) => b.day.localeCompare(a.day));
+  for (const d of days) {
+    if (d.stock && (!biggest || d.stock.pct > biggest.pct)) {
+      biggest = { kind: 'Stock', dayLabel: d.dayLabel, sym: d.stock.sym, name: d.stock.name, pct: d.stock.pct };
+    }
+    if (d.crypto && (!biggest || d.crypto.pct > biggest.pct)) {
+      biggest = { kind: 'Crypto', dayLabel: d.dayLabel, sym: d.crypto.sym, name: d.crypto.name, pct: d.crypto.pct };
+    }
+  }
+  return { days, biggest };
+}
+
+function pctFromCloses(closes: number[] | undefined, lookbackBars: number): { price: number | null; ch: number | null } {
+  if (!closes || !closes.length) return { price: null, ch: null };
+  const last = closes[closes.length - 1] ?? null;
+  if (last == null || !Number.isFinite(last)) return { price: null, ch: null };
+  const refIdx = Math.max(0, closes.length - 1 - lookbackBars);
+  const ref = closes[refIdx];
+  const ch = ref && ref > 0 ? ((last / ref) - 1) * 100 : null;
+  return { price: last, ch };
+}
+
+async function loadFreshWeeklySnapshot(
+  env: { LAYOUTS?: KvLike; REDDIT_CLIENT_ID?: string; REDDIT_CLIENT_SECRET?: string } | undefined,
+  origin: string,
+  waitUntil?: WaitUntil,
+): Promise<WeeklyDigestSnapshot> {
+  const now = Date.now();
+  const macroSyms = ['^GSPC', '^IXIC', '^DJI', '^TNX', '^VIX', 'GC=F', 'SI=F', 'CL=F'];
+
+  const [eqRes, crRes, macroSparks, mood, bestTrades, newsBoards] = await Promise.all([
+    getEquityUniverse(env, waitUntil).catch(() => ({ items: [] as Equity[], at: now, stale: true, source: 'yahoo' as const })),
+    getCryptoUniverse(env, waitUntil).catch(() => ({ items: [] as Coin[], at: now, stale: true, source: 'coingecko' as const })),
+    fetchSparkAll(macroSyms, '1mo', '1d').catch(() => new Map()),
+    fetchMoodReading(),
+    readDailyBestTrades(env?.LAYOUTS, now),
+    Promise.all(
+      (['markets', 'investing', 'crypto', 'commodities'] as const).map((topic) =>
+        buildBoard({
+          topic,
+          board: 'week',
+          kv: env?.LAYOUTS ?? null,
+          fetchFn: (u, init) => fetch(u, init),
+          origin,
+          waitUntil,
+        }).catch(() => ({ stories: [] as BoardStory[], topic })),
+      ),
+    ),
+  ]);
+
+  const eqBySym = new Map<string, Equity>();
+  for (const e of eqRes.items) eqBySym.set(e.symbol.toUpperCase(), e);
+  const crBySym = new Map<string, Coin>();
+  const crById = new Map<string, Coin>();
+  for (const c of crRes.items) {
+    crById.set(c.id.toLowerCase(), c);
+    if (!crBySym.has(c.symbol.toUpperCase())) crBySym.set(c.symbol.toUpperCase(), c);
+  }
+
+  // Build lookup map for all 205+ catalog assets
+  const { ASSET_CATALOG } = await import('../../src/site/catalog');
+  const quotesBySlug: Record<string, AssetDigestQuote> = {};
+  for (const entry of ASSET_CATALOG) {
+    let price: number | null = null;
+    let change7d: number | null = null;
+    let change1d: number | null = null;
+    if (entry.kind === 'crypto') {
+      const id = entry.query.replace(/^c:/i, '').toLowerCase();
+      const coin = crById.get(id) ?? crBySym.get(entry.sym.toUpperCase());
+      if (coin) {
+        price = coin.price;
+        change7d = coin.ch['7d'];
+        change1d = coin.ch['24h'];
+      }
+    } else if (entry.yahoo && macroSparks.has(entry.yahoo)) {
+      const s = macroSparks.get(entry.yahoo);
+      const r7 = pctFromCloses(s?.c, 5);
+      const r1 = pctFromCloses(s?.c, 1);
+      price = r7.price;
+      change7d = r7.ch;
+      change1d = r1.ch;
+    } else if (entry.yahoo) {
+      const eq = eqBySym.get(entry.yahoo.toUpperCase());
+      if (eq) {
+        price = eq.price;
+        change7d = eq.ch['7d'];
+        change1d = eq.ch['24h'];
+      }
+    }
+    quotesBySlug[entry.slug] = {
+      slug: entry.slug,
+      sym: entry.sym,
+      name: entry.name,
+      kind: entry.kind,
+      group: entry.group,
+      price,
+      change7d,
+      change1d,
+    };
+  }
+
+  // Macro snapshot cards
+  const spx = pctFromCloses(macroSparks.get('^GSPC')?.c, 5);
+  const ixic = pctFromCloses(macroSparks.get('^IXIC')?.c, 5);
+  const gld = pctFromCloses(macroSparks.get('GC=F')?.c, 5);
+  const oil = pctFromCloses(macroSparks.get('CL=F')?.c, 5);
+  const tnx = pctFromCloses(macroSparks.get('^TNX')?.c, 5);
+  const btc = crById.get('bitcoin') ?? crBySym.get('BTC');
+
+  const macro: MacroMetric[] = [
+    { label: 'S&P 500', sym: 'SPX', slug: 'sp500', price: spx.price, change7d: spx.ch },
+    { label: 'Nasdaq', sym: 'IXIC', slug: 'nasdaq', price: ixic.price, change7d: ixic.ch },
+    { label: 'Bitcoin', sym: 'BTC', slug: 'btc', price: btc?.price ?? null, change7d: btc?.ch['7d'] ?? null },
+    { label: 'Gold', sym: 'GC=F', slug: 'gold', price: gld.price, change7d: gld.ch },
+    { label: 'WTI Oil', sym: 'CL=F', slug: 'oil', price: oil.price, change7d: oil.ch },
+    { label: '10Y Yield', sym: '^TNX', slug: 'tlt', price: tnx.price, change7d: tnx.ch, isYield: true },
+  ];
+
+  // Weekly breadth
+  const eqWith7d = eqRes.items.filter((e) => e.kind === 'stock' && e.ch['7d'] != null);
+  const crWith7d = crRes.items.filter((c) => isMoverCandidate(c) && c.ch['7d'] != null);
+  const stocksUpPct = eqWith7d.length
+    ? Math.round((eqWith7d.filter((e) => (e.ch['7d'] ?? 0) > 0).length / eqWith7d.length) * 100)
+    : null;
+  const cryptoUpPct = crWith7d.length
+    ? Math.round((crWith7d.filter((c) => (c.ch['7d'] ?? 0) > 0).length / crWith7d.length) * 100)
+    : null;
+
+  // Weekly movers (stocks + liquid crypto)
+  const slugByYahoo = new Map(ASSET_CATALOG.filter((a) => a.yahoo).map((a) => [a.yahoo!.toUpperCase(), a.slug]));
+  const slugByCg = new Map(
+    ASSET_CATALOG.filter((a) => a.kind === 'crypto').map((a) => [a.query.replace(/^c:/i, '').toLowerCase(), a.slug]),
+  );
+
+  const stocksSorted = [...eqWith7d].sort((a, b) => (b.ch['7d'] ?? 0) - (a.ch['7d'] ?? 0));
+  const cryptoSorted = [...crWith7d].sort((a, b) => (b.ch['7d'] ?? 0) - (a.ch['7d'] ?? 0));
+
+  const toStockMover = (e: Equity): WeeklyMoverRow => ({
+    sym: e.symbol,
+    name: e.name,
+    slug: slugByYahoo.get(e.symbol.toUpperCase()),
+    price: e.price,
+    change7d: e.ch['7d'] ?? 0,
+    kind: 'stock',
+  });
+  const toCryptoMover = (c: Coin): WeeklyMoverRow => ({
+    sym: c.symbol,
+    name: c.name,
+    slug: slugByCg.get(c.id.toLowerCase()),
+    price: c.price,
+    change7d: c.ch['7d'] ?? 0,
+    kind: 'crypto',
+  });
+
+  // Aggregate & dedupe Past-Week ranked stories
+  const seenUrls = new Set<string>();
+  const allWeekStories: DigestNewsItem[] = [];
+  for (const b of newsBoards) {
+    for (const s of b.stories ?? []) {
+      if (!s.url || seenUrls.has(s.url)) continue;
+      seenUrls.add(s.url);
+      allWeekStories.push({
+        title: s.title,
+        url: s.url,
+        source: s.source || 'Financial News',
+        heat: Math.round(s.heat ?? 0),
+        topic: b.topic,
+        publishedAt: s.publishedAt,
+      });
+    }
+  }
+  allWeekStories.sort((a, b) => b.heat - a.heat);
+  const topStories = allWeekStories.slice(0, 5);
+
+  const startDt = new Date(now - 7 * 86_400_000);
+  const endDt = new Date(now);
+  const weekRangeLabel = `${startDt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} – ${endDt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`;
+
+  return {
+    generatedAt: new Date(now).toISOString(),
+    weekKey: isoWeekKey(now),
+    weekRangeLabel,
+    macro,
+    mood,
+    breadth: { stocksUpPct, cryptoUpPct },
+    quotesBySlug,
+    bestTradesByDay: bestTrades.days,
+    biggestTradeOfWeek: bestTrades.biggest,
+    weeklyMovers: {
+      stockGainers: stocksSorted.slice(0, 3).map(toStockMover),
+      stockLosers: stocksSorted.slice(-3).reverse().map(toStockMover),
+      cryptoGainers: cryptoSorted.slice(0, 3).map(toCryptoMover),
+      cryptoLosers: cryptoSorted.slice(-3).reverse().map(toCryptoMover),
+    },
+    topStories,
+    allWeekStories,
+    calendar: upcomingCalendarEvents(now),
+    academy: weeklyAcademySpotlight(now),
+  };
+}
+
+/** Cached 10-minute weekly snapshot (fast for live preview & shared across batch sends). */
+export async function getWeeklyDigestSnapshot(
+  env: { LAYOUTS?: KvLike; REDDIT_CLIENT_ID?: string; REDDIT_CLIENT_SECRET?: string } | undefined,
+  origin: string,
+  waitUntil?: WaitUntil,
+  forceFresh = false,
+): Promise<WeeklyDigestSnapshot> {
+  if (forceFresh) return loadFreshWeeklySnapshot(env, origin, waitUntil);
+  const hit = await cached<WeeklyDigestSnapshot>('nl:snapshot:v1', {
+    freshMs: 10 * 60_000,
+    keepSec: 3600,
+    retryMs: 60_000,
+    waitUntil,
+    load: () => loadFreshWeeklySnapshot(env, origin, waitUntil),
+  });
+  return hit.data;
+}
+
+/** Match weekly news stories specifically relevant to a chosen asset. */
+export function matchStoriesForAsset(
+  asset: AssetPageEntry,
+  stories: DigestNewsItem[],
+  max = 2,
+): DigestNewsItem[] {
+  const symUpper = asset.sym.toUpperCase();
+  const cleanName = asset.name
+    .replace(/\b(Inc\.?|Corp\.?|Corporation|ETF|Trust|Fund|Class [A-Z]|Holdings|Group|Platforms|Technologies|Limited|Ltd\.?|PLC)\b/gi, '')
+    .trim()
+    .toLowerCase();
+  const cgId = asset.kind === 'crypto' ? asset.query.replace(/^c:/i, '').toLowerCase() : '';
+  const symRe = symUpper.length >= 3 ? new RegExp(`\\b${symUpper.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i') : null;
+  const nameRe = cleanName.length >= 4 ? new RegExp(`\\b${cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i') : null;
+
+  const matched: DigestNewsItem[] = [];
+  for (const s of stories) {
+    const title = s.title;
+    const brandHits = brandsIn(title, 4);
+    const hitByBrand = brandHits.some(
+      (b) =>
+        (b.stock && b.stock.toUpperCase() === symUpper) ||
+        (b.coin && cgId && b.coin.toLowerCase() === cgId) ||
+        (b.yahoo && asset.yahoo && b.yahoo.toUpperCase() === asset.yahoo.toUpperCase()),
+    );
+    const hitByText = (nameRe?.test(title) ?? false) || (symRe?.test(title) ?? false);
+    if (hitByBrand || hitByText) {
+      matched.push(s);
+      if (matched.length >= max) break;
+    }
+  }
+  return matched;
+}
+
+export interface DigestRenderOptions {
+  origin: string;
+  assets: string[];
+  modules: DigestModuleId[];
+  prefsUrl: string;
+  unsubscribeUrl: string;
+  isPreview?: boolean;
+}
+
+/** Build the complete personalized Weekly Market Digest email (HTML + plain text + subject). */
+export function renderWeeklyDigestEmail(
+  snap: WeeklyDigestSnapshot,
+  opts: DigestRenderOptions,
+): { subject: string; html: string; text: string } {
+  const modSet = new Set<DigestModuleId>(opts.modules);
+  const pickedEntries = resolveDigestAssets(opts.assets);
+  const spx = snap.macro.find((m) => m.sym === 'SPX');
+  const btc = snap.macro.find((m) => m.sym === 'BTC');
+
+  const spxTag = spx?.change7d != null ? `S&P ${fmtPct(spx.change7d)}` : 'Weekly Recap';
+  const btcTag = btc?.change7d != null ? ` · BTC ${fmtPct(btc.change7d)}` : '';
+  const subject = `Market Check Weekly: ${spxTag}${btcTag} (${snap.weekRangeLabel})`;
+
+  const sectionsHtml: string[] = [];
+  const textLines: string[] = [
+    `MARKET CHECK WEEKLY DIGEST (${snap.weekRangeLabel})`,
+    `Live dashboard: ${opts.origin}/`,
+    '',
+  ];
+
+  /* ── 1. Macro Snapshot & Pulse ── */
+  if (modSet.has('snapshot')) {
+    const cells = snap.macro
+      .map(
+        (m) => `<td style="width:33.3%;padding:6px;vertical-align:top;">
+          <a href="${opts.origin}/asset/${m.slug}/" style="display:block;text-decoration:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;">
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#64748b;">${esc(m.label)}</div>
+            <div style="font-size:16px;font-weight:800;color:#0f172a;margin-top:3px;">${fmtPrice(m.price, m.isYield)}</div>
+            <div style="display:inline-block;margin-top:4px;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;color:${pctColor(m.change7d)};background:${pctBg(m.change7d)};">${fmtPct(m.change7d)} 7d</div>
+          </a>
+        </td>`,
+      );
+    const row1 = cells.slice(0, 3).join('');
+    const row2 = cells.slice(3, 6).join('');
+
+    const pulseBits: string[] = [];
+    if (snap.mood) {
+      const delta = snap.mood.prevWeek != null ? snap.mood.value - snap.mood.prevWeek : null;
+      const deltaTxt = delta != null ? ` (${delta >= 0 ? '+' : ''}${delta} vs last wk)` : '';
+      pulseBits.push(`<strong>Crypto Fear &amp; Greed:</strong> ${snap.mood.value}/100 (${esc(snap.mood.label)})${deltaTxt}`);
+    }
+    if (snap.breadth.stocksUpPct != null) {
+      pulseBits.push(`<strong>Stocks Breadth (7d):</strong> ${snap.breadth.stocksUpPct}% positive`);
+    }
+    if (snap.breadth.cryptoUpPct != null) {
+      pulseBits.push(`<strong>Crypto Breadth (7d):</strong> ${snap.breadth.cryptoUpPct}% positive`);
+    }
+
+    sectionsHtml.push(`
+      <tr><td style="padding:20px 24px 8px;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#0891b2;margin-bottom:4px;">Market Pulse</div>
+        <h2 style="margin:0 0 10px;font-size:18px;color:#0f172a;">Global Macro Snapshot (7-Day)</h2>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+          <tr>${row1}</tr>
+          <tr>${row2}</tr>
+        </table>
+        ${pulseBits.length ? `<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#f1f5f9;font-size:12.5px;color:#334155;line-height:1.55;">${pulseBits.join(' &nbsp;·&nbsp; ')}</div>` : ''}
+      </td></tr>`);
+
+    textLines.push('--- MARKET PULSE (7-DAY) ---');
+    snap.macro.forEach((m) => textLines.push(`${m.label}: ${fmtPrice(m.price, m.isYield)} (${fmtPct(m.change7d)})`));
+    textLines.push('');
+  }
+
+  /* ── 2. Your Personal Watchlist (Up to 10 Assets + Matched Weekly News) ── */
+  if (pickedEntries.length) {
+    const assetRows = pickedEntries
+      .map((entry) => {
+        const q = snap.quotesBySlug[entry.slug];
+        const matched = matchStoriesForAsset(entry, snap.allWeekStories, 2);
+        const newsHtml = matched.length
+          ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #e2e8f0;">
+              ${matched
+                .map(
+                  (n) => `<div style="font-size:12.5px;line-height:1.45;margin-top:4px;">
+                  <span style="color:#0891b2;font-weight:700;">&rsaquo;</span>
+                  <a href="${esc(n.url)}" style="color:#1e293b;text-decoration:none;font-weight:500;">${esc(n.title)}</a>
+                  <span style="color:#64748b;font-size:11px;"> (${esc(n.source)})</span>
+                </div>`,
+                )
+                .join('')}
+            </div>`
+          : `<div style="margin-top:6px;font-size:12px;color:#64748b;">No major breakout headlines this week — <a href="${opts.origin}/asset/${entry.slug}/" style="color:#0891b2;text-decoration:none;">view live chart &amp; moving averages &rarr;</a></div>`;
+
+        textLines.push(
+          `${entry.sym} (${entry.name}): ${fmtPrice(q?.price ?? null)} | 7d ${fmtPct(q?.change7d ?? null)} — ${opts.origin}/asset/${entry.slug}/`,
+        );
+        matched.forEach((n) => textLines.push(`   * ${n.title} (${n.source}) ${n.url}`));
+
+        return `<div style="padding:12px 14px;border:1px solid #e2e8f0;border-radius:10px;background:#ffffff;margin-bottom:10px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="vertical-align:middle;">
+                <a href="${opts.origin}/asset/${entry.slug}/" style="text-decoration:none;color:#0f172a;font-weight:800;font-size:15px;">${esc(entry.sym)}</a>
+                <span style="color:#64748b;font-size:13px;margin-left:6px;">${esc(entry.name)}</span>
+              </td>
+              <td style="text-align:right;vertical-align:middle;white-space:nowrap;">
+                <span style="font-weight:800;font-size:15px;color:#0f172a;margin-right:8px;">${fmtPrice(q?.price ?? null)}</span>
+                <span style="display:inline-block;padding:3px 8px;border-radius:999px;font-size:12px;font-weight:700;color:${pctColor(q?.change7d ?? null)};background:${pctBg(q?.change7d ?? null)};">${fmtPct(q?.change7d ?? null)} 7d</span>
+              </td>
+            </tr>
+          </table>
+          ${newsHtml}
+        </div>`;
+      })
+      .join('');
+
+    sectionsHtml.push(`
+      <tr><td style="padding:16px 24px 8px;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#0891b2;margin-bottom:4px;">Your Personal Watchlist (${pickedEntries.length} Assets)</div>
+        <h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;">Weekly Prices &amp; Asset-Specific News</h2>
+        ${assetRows}
+      </td></tr>`);
+    textLines.push('');
+  }
+
+  /* ── 3. Last Week's Best Trades — Day by Day ── */
+  if (modSet.has('bestTrades')) {
+    const crownHtml = snap.biggestTradeOfWeek
+      ? `<div style="padding:12px 14px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;margin-bottom:12px;font-size:13.5px;color:#065f46;">
+          <strong>Biggest Single-Day Trade of the Week:</strong>
+          <strong>${esc(snap.biggestTradeOfWeek.sym)}</strong> (${esc(snap.biggestTradeOfWeek.name)}) jumped
+          <strong style="color:#059669;">${fmtPct(snap.biggestTradeOfWeek.pct)}</strong> on ${esc(snap.biggestTradeOfWeek.dayLabel)} (${snap.biggestTradeOfWeek.kind})!
+        </div>`
+      : '';
+
+    const dayRowsHtml = snap.bestTradesByDay.length
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;font-size:12.5px;">
+          <thead>
+            <tr style="background:#f8fafc;color:#475569;text-align:left;">
+              <th style="padding:9px 10px;border-bottom:1px solid #e2e8f0;">Day</th>
+              <th style="padding:9px 10px;border-bottom:1px solid #e2e8f0;">#1 Stock Trade</th>
+              <th style="padding:9px 10px;border-bottom:1px solid #e2e8f0;">#1 Crypto Trade</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${snap.bestTradesByDay
+              .map(
+                (d) => `<tr>
+                <td style="padding:9px 10px;border-bottom:1px solid #f1f5f9;font-weight:700;color:#334155;white-space:nowrap;">${esc(d.dayLabel)}</td>
+                <td style="padding:9px 10px;border-bottom:1px solid #f1f5f9;color:#0f172a;">
+                  ${d.stock ? `<strong>${esc(d.stock.sym)}</strong> <span style="color:#059669;font-weight:700;">${fmtPct(d.stock.pct)}</span><div style="font-size:11px;color:#64748b;">${fmtPrice(d.stock.open)} &rarr; ${fmtPrice(d.stock.close)}</div>` : '<span style="color:#94a3b8;">Market closed</span>'}
+                </td>
+                <td style="padding:9px 10px;border-bottom:1px solid #f1f5f9;color:#0f172a;">
+                  ${d.crypto ? `<strong>${esc(d.crypto.sym)}</strong> <span style="color:#059669;font-weight:700;">${fmtPct(d.crypto.pct)}</span><div style="font-size:11px;color:#64748b;">${fmtPrice(d.crypto.open)} &rarr; ${fmtPrice(d.crypto.close)}</div>` : '<span style="color:#94a3b8;">—</span>'}
+                </td>
+              </tr>`,
+              )
+              .join('')}
+          </tbody>
+        </table>`
+      : `<div style="padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#475569;">Daily Best Trades snapshots populate automatically each trading day. <a href="${opts.origin}/" style="color:#0891b2;">View today’s Best Buys live &rarr;</a></div>`;
+
+    sectionsHtml.push(`
+      <tr><td style="padding:16px 24px 8px;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#059669;margin-bottom:4px;">Verified Daily Winners</div>
+        <h2 style="margin:0 0 10px;font-size:18px;color:#0f172a;">Last Week’s Best Trades — Day by Day</h2>
+        ${crownHtml}
+        ${dayRowsHtml}
+      </td></tr>`);
+
+    if (snap.biggestTradeOfWeek) {
+      textLines.push(
+        `--- BEST TRADE OF THE WEEK ---`,
+        `${snap.biggestTradeOfWeek.sym} (${snap.biggestTradeOfWeek.name}): ${fmtPct(snap.biggestTradeOfWeek.pct)} on ${snap.biggestTradeOfWeek.dayLabel}`,
+        '',
+      );
+    }
+  }
+
+  /* ── 4. Weekly Gainers & Losers ── */
+  if (modSet.has('weeklyMovers') && (snap.weeklyMovers.stockGainers.length || snap.weeklyMovers.cryptoGainers.length)) {
+    const renderCol = (title: string, rows: WeeklyMoverRow[]) => `<td style="width:50%;padding:6px;vertical-align:top;">
+      <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#ffffff;">
+        <div style="font-size:12px;font-weight:800;color:#334155;margin-bottom:8px;">${esc(title)}</div>
+        ${rows
+          .map((r) => {
+            const href = r.slug ? `${opts.origin}/asset/${r.slug}/` : `${opts.origin}/markets/`;
+            return `<div style="display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid #f1f5f9;font-size:13px;">
+              <a href="${href}" style="color:#0f172a;font-weight:700;text-decoration:none;">${esc(r.sym)}</a>
+              <span style="color:${pctColor(r.change7d)};font-weight:700;">${fmtPct(r.change7d)}</span>
+            </div>`;
+          })
+          .join('')}
+      </div>
+    </td>`;
+
+    sectionsHtml.push(`
+      <tr><td style="padding:16px 24px 8px;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#0891b2;margin-bottom:4px;">7-Day Movers</div>
+        <h2 style="margin:0 0 8px;font-size:18px;color:#0f172a;">Biggest Weekly Winners &amp; Laggards</h2>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+          <tr>
+            ${renderCol('Top Stock Gainers (7d)', snap.weeklyMovers.stockGainers)}
+            ${renderCol('Top Crypto Gainers (7d)', snap.weeklyMovers.cryptoGainers)}
+          </tr>
+          <tr>
+            ${renderCol('Biggest Stock Drops (7d)', snap.weeklyMovers.stockLosers)}
+            ${renderCol('Biggest Crypto Drops (7d)', snap.weeklyMovers.cryptoLosers)}
+          </tr>
+        </table>
+      </td></tr>`);
+  }
+
+  /* ── 5. Top 5 Financial Stories of the Week ── */
+  if (modSet.has('topNews') && snap.topStories.length) {
+    const itemsHtml = snap.topStories
+      .map(
+        (s, i) => `<div style="padding:10px 0;border-bottom:1px solid #f1f5f9;">
+          <a href="${esc(s.url)}" style="color:#0f172a;font-weight:700;font-size:14px;text-decoration:none;line-height:1.4;">${i + 1}. ${esc(s.title)}</a>
+          <div style="font-size:12px;color:#64748b;margin-top:3px;">${esc(s.source)} · Heat ${s.heat}/100</div>
+        </div>`,
+      )
+      .join('');
+
+    sectionsHtml.push(`
+      <tr><td style="padding:16px 24px 8px;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#0891b2;margin-bottom:4px;">News Leaderboard</div>
+        <h2 style="margin:0 0 6px;font-size:18px;color:#0f172a;">Top 5 Financial Stories of the Week</h2>
+        <div style="border:1px solid #e2e8f0;border-radius:10px;padding:4px 14px;background:#ffffff;">${itemsHtml}</div>
+        <div style="margin-top:8px;font-size:12.5px;"><a href="${opts.origin}/news/" style="color:#0891b2;font-weight:600;text-decoration:none;">Explore the full Past-Week News Leaderboard &rarr;</a></div>
+      </td></tr>`);
+
+    textLines.push('--- TOP 5 STORIES OF THE WEEK ---');
+    snap.topStories.forEach((s, i) => textLines.push(`${i + 1}. ${s.title} (${s.source}) ${s.url}`));
+    textLines.push('');
+  }
+
+  /* ── 6. Week Ahead Calendar ── */
+  if (modSet.has('calendar') && snap.calendar.length) {
+    const calRows = snap.calendar
+      .map(
+        (c) => `<div style="padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">
+          <strong style="color:#0f172a;">${esc(shortDayLabel(c.date))}</strong> — <span style="color:#334155;">${esc(c.label)}</span>
+        </div>`,
+      )
+      .join('');
+    sectionsHtml.push(`
+      <tr><td style="padding:16px 24px 8px;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#d97706;margin-bottom:4px;">Dates Ahead</div>
+        <h2 style="margin:0 0 8px;font-size:18px;color:#0f172a;">Upcoming Market Calendar</h2>
+        <div style="border:1px solid #e2e8f0;border-radius:10px;padding:6px 14px;background:#fffbeb;">${calRows}</div>
+      </td></tr>`);
+  }
+
+  /* ── 7. Weekly Investing Academy Spotlight ── */
+  if (modSet.has('academy')) {
+    const a = snap.academy;
+    sectionsHtml.push(`
+      <tr><td style="padding:16px 24px 8px;">
+        <div style="border:1px solid #bae6fd;border-radius:12px;padding:16px 18px;background:#f0f9ff;">
+          <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#0369a1;">Investing Academy · Stage ${a.stage} (${esc(a.courseTitle)})</div>
+          <h3 style="margin:6px 0 6px;font-size:16px;color:#0f172a;">${esc(a.lessonTitle)}</h3>
+          <p style="margin:0 0 10px;font-size:13.5px;line-height:1.55;color:#334155;">${esc(a.summary)}</p>
+          <ul style="margin:0 0 12px;padding-left:18px;font-size:13px;line-height:1.5;color:#1e293b;">
+            ${a.takeaways.map((t) => `<li style="margin-bottom:4px;">${esc(t)}</li>`).join('')}
+          </ul>
+          <a href="${opts.origin}${a.href}" style="display:inline-block;padding:9px 16px;border-radius:8px;background:#0891b2;color:#ffffff;font-weight:700;font-size:13px;text-decoration:none;">Read free ${a.minutes}-min lesson &rarr;</a>
+        </div>
+      </td></tr>`);
+  }
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${esc(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:20px 10px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0;">
+          <tr>
+            <td style="background:#0b111b;padding:22px 24px;color:#f8fafc;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>
+                    <a href="${opts.origin}/" style="text-decoration:none;font-size:20px;font-weight:800;font-style:italic;letter-spacing:-0.02em;">
+                      <span style="color:#22c7e8;">Market</span><span style="color:#ffffff;">Check</span>
+                    </a>
+                    <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Weekly Market Digest · ${esc(snap.weekRangeLabel)}</div>
+                  </td>
+                  <td style="text-align:right;vertical-align:middle;">
+                    <a href="${opts.origin}/" style="display:inline-block;padding:7px 13px;border-radius:8px;background:#1e293b;color:#e2e8f0;font-size:12px;font-weight:600;text-decoration:none;border:1px solid #334155;">Open Live Dashboard</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          ${sectionsHtml.join('')}
+
+          <tr>
+            <td style="padding:22px 24px 26px;border-top:1px solid #e2e8f0;margin-top:16px;background:#f8fafc;">
+              <div style="text-align:center;margin-bottom:12px;">
+                <a href="${esc(opts.prefsUrl)}" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#ffffff;border:1px solid #cbd5e1;color:#0f172a;font-size:12.5px;font-weight:600;text-decoration:none;margin:0 4px;">Customize my 10 assets &amp; sections</a>
+                <a href="${esc(opts.unsubscribeUrl)}" style="display:inline-block;padding:8px 14px;border-radius:8px;color:#64748b;font-size:12.5px;font-weight:500;text-decoration:underline;margin:0 4px;">1-click Unsubscribe</a>
+              </div>
+              <p style="margin:0;font-size:11.5px;line-height:1.55;color:#64748b;text-align:center;">
+                <strong>Not financial advice.</strong> Market Check (<a href="${opts.origin}/" style="color:#0891b2;">marketcheck.money</a>) provides public third-party market data and educational resources only. Prices may be delayed. Questions? Email <a href="mailto:support@marketcheck.money" style="color:#0891b2;">support@marketcheck.money</a>.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  textLines.push(
+    `Customize your 10 assets & sections: ${opts.prefsUrl}`,
+    `Unsubscribe: ${opts.unsubscribeUrl}`,
+    `Not financial advice. https://marketcheck.money/`,
+  );
+
+  return { subject, html, text: textLines.join('\n') };
+}
+
+/** Confirmation email HTML/text for double opt-in. */
+export function renderConfirmationEmail(params: {
+  origin: string;
+  confirmUrl: string;
+  assetsCount: number;
+  assetSymbols: string[];
+  modulesCount: number;
+}): { subject: string; html: string; text: string } {
+  const symList = params.assetSymbols.join(', ');
+  const subject = 'Confirm your Market Check Weekly Digest subscription';
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8" /><title>${subject}</title></head>
+<body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0;">
+    <tr>
+      <td style="background:#0b111b;padding:20px 24px;">
+        <span style="font-size:20px;font-weight:800;font-style:italic;"><span style="color:#22c7e8;">Market</span><span style="color:#ffffff;">Check</span></span>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:26px 24px;">
+        <h1 style="margin:0 0 10px;font-size:20px;color:#0f172a;">One click to confirm your Weekly Digest</h1>
+        <p style="margin:0 0 14px;font-size:14.5px;line-height:1.6;color:#334155;">
+          You selected <strong>${params.assetsCount} ${params.assetsCount === 1 ? 'asset' : 'assets'}</strong> (${esc(symList)}) plus <strong>${params.modulesCount} weekly briefing ${params.modulesCount === 1 ? 'section' : 'sections'}</strong>.
+          Confirm your email below to start receiving your personalized digest every Monday morning before U.S. markets open.
+        </p>
+        <p style="margin:20px 0;">
+          <a href="${esc(params.confirmUrl)}" style="display:inline-block;padding:12px 22px;border-radius:9px;background:#0891b2;color:#ffffff;font-weight:700;font-size:14.5px;text-decoration:none;">Confirm my Weekly Digest</a>
+        </p>
+        <p style="margin:0;font-size:12.5px;line-height:1.55;color:#64748b;">
+          You can change your 10 assets, toggle sections, or unsubscribe in 1 click anytime. If you did not request this, simply ignore this email.
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const text = [
+    'Confirm your Market Check Weekly Digest subscription',
+    '',
+    `Selected assets (${params.assetsCount}): ${symList}`,
+    `Confirm here: ${params.confirmUrl}`,
+    '',
+    'If you did not request this, simply ignore this email.',
+  ].join('\n');
+
+  return { subject, html, text };
+}

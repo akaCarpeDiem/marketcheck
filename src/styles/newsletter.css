@@ -1,0 +1,544 @@
+/* Market Check Weekly Market Digest (/newsletter/) + homepage/Learn promo cards. */
+
+.nl-shell {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 18px 0 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.nl-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: center;
+  padding: 26px 30px;
+  border-radius: var(--r-xl);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--brand) 10%, var(--card)) 0%, var(--card) 58%, var(--card-2) 100%);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-1);
+}
+.nl-hero h1 {
+  margin: 4px 0 0;
+  font-size: clamp(24px, 3.2vw, 34px);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.nl-hero-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 230px;
+}
+.nl-hero-pills span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  font-size: 12px;
+  color: var(--text-3);
+}
+.nl-hero-pills strong {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.nl-banner {
+  padding: 14px 18px;
+  border-radius: var(--r-md);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  border: 1px solid var(--line-2);
+}
+.nl-banner-good {
+  background: var(--up-soft);
+  border-color: var(--up-line);
+  color: var(--text);
+}
+.nl-banner-bad {
+  background: var(--down-soft);
+  border-color: var(--down-line);
+  color: var(--text);
+}
+.nl-banner-info {
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
+  color: var(--text);
+}
+
+.nl-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.nl-builder {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.nl-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.nl-block:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.nl-block-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.nl-step {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--brand);
+  margin-bottom: 3px;
+}
+.nl-block h2 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.015em;
+}
+.nl-sub {
+  margin: -4px 0 0;
+  font-size: 13.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.nl-counter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-line);
+  color: var(--brand);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nl-counter.is-full {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.nl-selected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nl-empty-sel {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.nl-sel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 11px;
+  border-radius: 999px;
+  background: var(--card-2);
+  border: 1px solid var(--line-2);
+  font-size: 12.5px;
+  line-height: 1;
+}
+.nl-sel-pill strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.nl-sel-pill span {
+  color: var(--text-3);
+  max-width: 115px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nl-sel-x {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text-2);
+  background: var(--card-3);
+  border: 0;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.nl-sel-x:hover {
+  background: var(--down-soft);
+  color: var(--down);
+}
+
+.nl-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.nl-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 210px;
+  display: flex;
+  align-items: center;
+}
+.nl-search-wrap .ico {
+  position: absolute;
+  left: 12px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.nl-search-input {
+  width: 100%;
+  padding-left: 34px;
+}
+
+.nl-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  border: 1px solid var(--line-2);
+}
+.nl-sr-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.nl-sr-item:hover:not(:disabled) {
+  background: var(--card-3);
+}
+.nl-sr-item.is-picked {
+  background: var(--brand-soft);
+}
+.nl-sr-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.nl-sr-main span {
+  color: var(--text-2);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nl-sr-meta {
+  font-size: 12px;
+  color: var(--brand);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.nl-sr-empty {
+  padding: 10px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.nl-quick-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nl-quick-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.nl-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ── Bonus Module Toggle Cards ── */
+.nl-modules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nl-mod-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.nl-mod-card:hover {
+  border-color: var(--line-2);
+}
+.nl-mod-card.is-on {
+  border-color: var(--brand-line);
+  background: color-mix(in srgb, var(--brand) 7%, var(--card-2));
+}
+.nl-mod-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex: none;
+  margin-top: 1px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  border: 1px solid var(--line-3);
+  background: var(--card);
+  color: var(--text-inv);
+}
+.nl-mod-card.is-on .nl-mod-check {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.nl-mod-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.nl-mod-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.nl-mod-top strong {
+  font-size: 14px;
+  color: var(--text);
+}
+.nl-mod-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--card-3);
+  color: var(--text-2);
+}
+.nl-mod-card.is-on .nl-mod-badge {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.nl-mod-desc {
+  font-size: 12.8px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+/* ── Subscribe Form ── */
+.nl-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.nl-form-row,
+.nl-prefs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.nl-email-input {
+  flex: 1;
+  min-width: 210px;
+  height: 42px;
+}
+.nl-submit-btn {
+  height: 42px;
+  padding: 0 22px;
+}
+.nl-prefs-id {
+  font-size: 13.5px;
+  color: var(--text-2);
+  margin-right: auto;
+}
+.nl-form-msg {
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+.nl-form-msg:empty {
+  display: none;
+}
+.nl-form-msg.is-good {
+  color: var(--up);
+}
+.nl-form-msg.is-bad {
+  color: var(--down);
+}
+.nl-form-msg.is-info {
+  color: var(--brand);
+}
+.nl-trust-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.nl-trust-note a {
+  color: var(--brand);
+}
+
+/* ── Live Email Preview Panel ── */
+.nl-preview-col {
+  position: sticky;
+  top: calc(var(--topbar-h) + 16px);
+}
+.nl-preview-card {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.nl-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  background: var(--card-2);
+  border-bottom: 1px solid var(--line);
+}
+.nl-preview-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.nl-dot-live {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--up);
+  flex: none;
+}
+.nl-preview-meta strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.nl-preview-meta span {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.nl-preview-frame-wrap {
+  background: #f1f5f9;
+  height: 820px;
+}
+.nl-preview-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #f1f5f9;
+}
+
+/* ── Promo Banner (Overview & /learn/) ── */
+.nl-promo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 20px 24px;
+  border-radius: var(--r-lg);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--up) 9%, var(--card)) 0%, var(--card) 55%, color-mix(in srgb, var(--brand) 9%, var(--card)) 100%);
+  border: 1px solid var(--line-2);
+}
+.nl-promo h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.nl-promo p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--text-2);
+  max-width: 68ch;
+  line-height: 1.5;
+}
+.nl-promo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 1040px) {
+  .nl-grid {
+    grid-template-columns: 1fr;
+  }
+  .nl-preview-col {
+    position: static;
+  }
+  .nl-preview-frame-wrap {
+    height: 640px;
+  }
+}
+
+@media (max-width: 780px) {
+  .nl-hero {
+    grid-template-columns: 1fr;
+    padding: 20px 18px;
+  }
+  .nl-hero-pills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-width: 0;
+  }
+  .nl-builder {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 560px) {
+  .nl-hero-pills {
+    grid-template-columns: 1fr;
+  }
+}

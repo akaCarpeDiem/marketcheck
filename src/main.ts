@@ -13,6 +13,7 @@ import { compareView } from './views/compare';
 import { heatmapView } from './views/heatmap';
 import { marketsView } from './views/markets';
 import { newsView } from './views/news';
+import { newsletterView } from './views/newsletter';
 import { overviewView } from './views/overview';
 import { portfolioView } from './views/portfolio';
 import { toolsView } from './views/tools';
@@ -27,6 +28,7 @@ const views: Record<ViewId, () => View> = {
   portfolio: () => portfolioView,
   news: () => newsView,
   asset: () => assetView,
+  newsletter: () => newsletterView,
 };
 
 function boot(): void {
