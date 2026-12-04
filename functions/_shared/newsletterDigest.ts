@@ -555,10 +555,10 @@ export function renderWeeklyDigestEmail(
     const cells = snap.macro
       .map(
         (m) => `<td style="width:33.3%;padding:5px;vertical-align:top;">
-          <a href="${opts.origin}/asset/${m.slug}/" style="display:block;text-decoration:none;background-color:#141b27;border:1px solid #223045;border-radius:10px;padding:12px 12px 11px;">
+          <a href="${opts.origin}/asset/${m.slug}/" class="mc-tile" style="display:block;text-decoration:none;background-color:#121926;background-image:linear-gradient(#121926,#121926);border:1px solid #202d42;border-radius:10px;padding:12px 12px 11px;">
             <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:#7dd3fc;">${esc(m.label)}</div>
-            <div style="font-size:17px;font-weight:800;color:#ffffff;margin-top:4px;letter-spacing:-0.01em;">${fmtPrice(m.price, m.isYield)}</div>
-            <div style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:${pctColor(m.change7d)};background-color:${pctBg(m.change7d)};border:1px solid ${pctBorder(m.change7d)};">${fmtPct(m.change7d)} 7d</div>
+            <div class="mc-white" style="font-size:17px;font-weight:800;color:#ffffff;margin-top:4px;letter-spacing:-0.01em;">${fmtPrice(m.price, m.isYield)}</div>
+            <div style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:${pctColor(m.change7d)};background-color:${pctBg(m.change7d)};background-image:linear-gradient(${pctBg(m.change7d)},${pctBg(m.change7d)});border:1px solid ${pctBorder(m.change7d)};">${fmtPct(m.change7d)} 7d</div>
           </a>
         </td>`,
       );
@@ -570,24 +570,24 @@ export function renderWeeklyDigestEmail(
       const delta = snap.mood.prevWeek != null ? snap.mood.value - snap.mood.prevWeek : null;
       const deltaTxt = delta != null ? ` (${delta >= 0 ? '+' : ''}${delta} vs last wk)` : '';
       const moodCol = snap.mood.value >= 55 ? '#34d399' : snap.mood.value <= 40 ? '#fb7185' : '#fbbf24';
-      pulseBits.push(`<strong style="color:#ffffff;">Fear &amp; Greed:</strong> <span style="color:${moodCol};font-weight:700;">${snap.mood.value}/100 ${esc(snap.mood.label)}</span><span style="color:#94a3b8;">${deltaTxt}</span>`);
+      pulseBits.push(`<strong class="mc-white" style="color:#ffffff;">Fear &amp; Greed:</strong> <span style="color:${moodCol};font-weight:700;">${snap.mood.value}/100 ${esc(snap.mood.label)}</span><span style="color:#94a3b8;">${deltaTxt}</span>`);
     }
     if (snap.breadth.stocksUpPct != null) {
-      pulseBits.push(`<strong style="color:#ffffff;">Stocks Breadth:</strong> <span style="color:#34d399;font-weight:700;">${snap.breadth.stocksUpPct}% up</span>`);
+      pulseBits.push(`<strong class="mc-white" style="color:#ffffff;">Stocks Breadth:</strong> <span style="color:#34d399;font-weight:700;">${snap.breadth.stocksUpPct}% up</span>`);
     }
     if (snap.breadth.cryptoUpPct != null) {
-      pulseBits.push(`<strong style="color:#ffffff;">Crypto Breadth:</strong> <span style="color:#22c7e8;font-weight:700;">${snap.breadth.cryptoUpPct}% up</span>`);
+      pulseBits.push(`<strong class="mc-white" style="color:#ffffff;">Crypto Breadth:</strong> <span style="color:#22c7e8;font-weight:700;">${snap.breadth.cryptoUpPct}% up</span>`);
     }
 
     sectionsHtml.push(`
       <tr><td style="padding:22px 24px 8px;">
         <div style="font-size:11px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#22c7e8;margin-bottom:4px;">Market Pulse</div>
-        <h2 style="margin:0 0 10px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Global Macro Snapshot (7-Day)</h2>
+        <h2 class="mc-white" style="margin:0 0 10px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Global Macro Snapshot (7-Day)</h2>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
           <tr>${row1}</tr>
           <tr>${row2}</tr>
         </table>
-        ${pulseBits.length ? `<div style="margin-top:10px;padding:11px 14px;border-radius:10px;background-color:#111826;border:1px solid #1f2b3e;border-left:3px solid #22c7e8;font-size:12.5px;color:#cbd5e1;line-height:1.6;">${pulseBits.join(' &nbsp;&middot;&nbsp; ')}</div>` : ''}
+        ${pulseBits.length ? `<div class="mc-pulse" style="margin-top:10px;padding:11px 14px;border-radius:10px;background-color:#0e1624;background-image:linear-gradient(#0e1624,#0e1624);border:1px solid #1e2a3d;border-left:3px solid #22c7e8;font-size:12.5px;color:#cbd5e1;line-height:1.6;">${pulseBits.join(' &nbsp;&middot;&nbsp; ')}</div>` : ''}
       </td></tr>`);
 
     textLines.push('--- MARKET PULSE (7-DAY) ---');
@@ -602,7 +602,7 @@ export function renderWeeklyDigestEmail(
         const q = snap.quotesBySlug[entry.slug];
         const matched = matchStoriesForAsset(entry, snap.allWeekStories, 2);
         const newsHtml = matched.length
-          ? `<div style="margin-top:9px;padding-top:9px;border-top:1px solid #1f2b3e;">
+          ? `<div style="margin-top:9px;padding-top:9px;border-top:1px solid #1e2a3d;">
               ${matched
                 .map(
                   (n) => `<div style="font-size:12.5px;line-height:1.5;margin-top:5px;">
@@ -620,16 +620,16 @@ export function renderWeeklyDigestEmail(
         );
         matched.forEach((n) => textLines.push(`   * ${n.title} (${n.source}) ${n.url}`));
 
-        return `<div style="padding:13px 15px;border:1px solid #223045;border-left:3px solid #22c7e8;border-radius:10px;background-color:#141b27;margin-bottom:10px;">
+        return `<div class="mc-tile" style="padding:13px 15px;border:1px solid #202d42;border-left:3px solid #22c7e8;border-radius:10px;background-color:#121926;background-image:linear-gradient(#121926,#121926);margin-bottom:10px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
             <tr>
               <td style="vertical-align:middle;">
-                <a href="${opts.origin}/asset/${entry.slug}/" style="text-decoration:none;color:#ffffff;font-weight:800;font-size:15.5px;">${esc(entry.sym)}</a>
+                <a href="${opts.origin}/asset/${entry.slug}/" class="mc-white" style="text-decoration:none;color:#ffffff;font-weight:800;font-size:15.5px;">${esc(entry.sym)}</a>
                 <span style="color:#94a3b8;font-size:13px;margin-left:7px;">${esc(entry.name)}</span>
               </td>
               <td style="text-align:right;vertical-align:middle;white-space:nowrap;">
-                <span style="font-weight:800;font-size:15.5px;color:#ffffff;margin-right:8px;">${fmtPrice(q?.price ?? null)}</span>
-                <span style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;color:${pctColor(q?.change7d ?? null)};background-color:${pctBg(q?.change7d ?? null)};border:1px solid ${pctBorder(q?.change7d ?? null)};">${fmtPct(q?.change7d ?? null)} 7d</span>
+                <span class="mc-white" style="font-weight:800;font-size:15.5px;color:#ffffff;margin-right:8px;">${fmtPrice(q?.price ?? null)}</span>
+                <span style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;color:${pctColor(q?.change7d ?? null)};background-color:${pctBg(q?.change7d ?? null)};background-image:linear-gradient(${pctBg(q?.change7d ?? null)},${pctBg(q?.change7d ?? null)});border:1px solid ${pctBorder(q?.change7d ?? null)};">${fmtPct(q?.change7d ?? null)} 7d</span>
               </td>
             </tr>
           </table>
@@ -641,7 +641,7 @@ export function renderWeeklyDigestEmail(
     sectionsHtml.push(`
       <tr><td style="padding:18px 24px 8px;">
         <div style="font-size:11px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#22c7e8;margin-bottom:4px;">Your Personal Watchlist (${pickedEntries.length} Assets)</div>
-        <h2 style="margin:0 0 12px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Weekly Prices &amp; Asset-Specific News</h2>
+        <h2 class="mc-white" style="margin:0 0 12px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Weekly Prices &amp; Asset-Specific News</h2>
         ${assetRows}
       </td></tr>`);
     textLines.push('');
@@ -650,44 +650,46 @@ export function renderWeeklyDigestEmail(
   /* ── 3. Last Week's Best Trades — Day by Day ── */
   if (modSet.has('bestTrades')) {
     const crownHtml = snap.biggestTradeOfWeek
-      ? `<div style="padding:13px 15px;border-radius:10px;background-color:#09291e;border:1px solid #155e44;border-left:4px solid #2fd480;margin-bottom:12px;font-size:13.5px;line-height:1.5;color:#d1fae5;">
+      ? `<div class="mc-emerald" style="padding:13px 15px;border-radius:10px;background-color:#08261c;background-image:linear-gradient(#08261c,#08261c);border:1px solid #155e44;border-left:4px solid #2fd480;margin-bottom:12px;font-size:13.5px;line-height:1.5;color:#d1fae5;">
           <strong style="color:#34d399;text-transform:uppercase;font-size:11px;letter-spacing:0.06em;display:block;margin-bottom:3px;">Biggest Single-Day Trade of the Week</strong>
-          <strong style="color:#ffffff;">${esc(snap.biggestTradeOfWeek.sym)}</strong> (${esc(snap.biggestTradeOfWeek.name)}) jumped
+          <strong class="mc-white" style="color:#ffffff;">${esc(snap.biggestTradeOfWeek.sym)}</strong> (${esc(snap.biggestTradeOfWeek.name)}) jumped
           <strong style="color:#34d399;">${fmtPct(snap.biggestTradeOfWeek.pct)}</strong> on ${esc(snap.biggestTradeOfWeek.dayLabel)} (${snap.biggestTradeOfWeek.kind})
         </div>`
       : '';
 
     const dayRowsHtml = snap.bestTradesByDay.length
-      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #223045;border-radius:10px;overflow:hidden;font-size:12.5px;background-color:#111824;">
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #202d42;border-radius:10px;overflow:hidden;font-size:12.5px;background-color:#0f1622;background-image:linear-gradient(#0f1622,#0f1622);">
           <thead>
-            <tr style="background-color:#162032;color:#7dd3fc;text-align:left;">
-              <th style="padding:10px 12px;border-bottom:1px solid #243248;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;">Day</th>
-              <th style="padding:10px 12px;border-bottom:1px solid #243248;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;">#1 Stock Trade</th>
-              <th style="padding:10px 12px;border-bottom:1px solid #243248;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;">#1 Crypto Trade</th>
+            <tr style="background-color:#141e2e;background-image:linear-gradient(#141e2e,#141e2e);color:#7dd3fc;text-align:left;">
+              <th style="padding:10px 12px;border-bottom:1px solid #243248;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;background-image:linear-gradient(#141e2e,#141e2e);">Day</th>
+              <th style="padding:10px 12px;border-bottom:1px solid #243248;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;background-image:linear-gradient(#141e2e,#141e2e);">#1 Stock Trade</th>
+              <th style="padding:10px 12px;border-bottom:1px solid #243248;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;background-image:linear-gradient(#141e2e,#141e2e);">#1 Crypto Trade</th>
             </tr>
           </thead>
           <tbody>
             ${snap.bestTradesByDay
-              .map(
-                (d, idx) => `<tr style="background-color:${idx % 2 === 0 ? '#111824' : '#151d2b'};">
-                <td style="padding:10px 12px;border-bottom:1px solid #1d2738;font-weight:700;color:#e2e8f0;white-space:nowrap;">${esc(d.dayLabel)}</td>
-                <td style="padding:10px 12px;border-bottom:1px solid #1d2738;color:#ffffff;">
-                  ${d.stock ? `<strong style="color:#ffffff;">${esc(d.stock.sym)}</strong> <span style="color:#34d399;font-weight:700;">${fmtPct(d.stock.pct)}</span><div style="font-size:11px;color:#94a3b8;margin-top:2px;">${fmtPrice(d.stock.open)} &rarr; ${fmtPrice(d.stock.close)}</div>` : '<span style="color:#64748b;">Market closed</span>'}
+              .map((d, idx) => {
+                const bg = idx % 2 === 0 ? '#0f1622' : '#131b2a';
+                const cellBg = `background-color:${bg};background-image:linear-gradient(${bg},${bg});`;
+                return `<tr>
+                <td style="${cellBg}padding:10px 12px;border-bottom:1px solid #1d2738;font-weight:700;color:#e2e8f0;white-space:nowrap;">${esc(d.dayLabel)}</td>
+                <td style="${cellBg}padding:10px 12px;border-bottom:1px solid #1d2738;color:#ffffff;">
+                  ${d.stock ? `<strong class="mc-white" style="color:#ffffff;">${esc(d.stock.sym)}</strong> <span style="color:#34d399;font-weight:700;">${fmtPct(d.stock.pct)}</span><div style="font-size:11px;color:#94a3b8;margin-top:2px;">${fmtPrice(d.stock.open)} &rarr; ${fmtPrice(d.stock.close)}</div>` : '<span style="color:#64748b;">Market closed</span>'}
                 </td>
-                <td style="padding:10px 12px;border-bottom:1px solid #1d2738;color:#ffffff;">
-                  ${d.crypto ? `<strong style="color:#ffffff;">${esc(d.crypto.sym)}</strong> <span style="color:#34d399;font-weight:700;">${fmtPct(d.crypto.pct)}</span><div style="font-size:11px;color:#94a3b8;margin-top:2px;">${fmtPrice(d.crypto.open)} &rarr; ${fmtPrice(d.crypto.close)}</div>` : '<span style="color:#64748b;">—</span>'}
+                <td style="${cellBg}padding:10px 12px;border-bottom:1px solid #1d2738;color:#ffffff;">
+                  ${d.crypto ? `<strong class="mc-white" style="color:#ffffff;">${esc(d.crypto.sym)}</strong> <span style="color:#34d399;font-weight:700;">${fmtPct(d.crypto.pct)}</span><div style="font-size:11px;color:#94a3b8;margin-top:2px;">${fmtPrice(d.crypto.open)} &rarr; ${fmtPrice(d.crypto.close)}</div>` : '<span style="color:#64748b;">—</span>'}
                 </td>
-              </tr>`,
-              )
+              </tr>`;
+              })
               .join('')}
           </tbody>
         </table>`
-      : `<div style="padding:12px 14px;border-radius:10px;background-color:#141b27;border:1px solid #223045;font-size:13px;color:#cbd5e1;">Daily Best Trades snapshots populate automatically each trading day. <a href="${opts.origin}/" style="color:#22c7e8;">View today’s Best Buys live &rarr;</a></div>`;
+      : `<div class="mc-tile" style="padding:12px 14px;border-radius:10px;background-color:#121926;background-image:linear-gradient(#121926,#121926);border:1px solid #202d42;font-size:13px;color:#cbd5e1;">Daily Best Trades snapshots populate automatically each trading day. <a href="${opts.origin}/" style="color:#22c7e8;">View today’s Best Buys live &rarr;</a></div>`;
 
     sectionsHtml.push(`
       <tr><td style="padding:18px 24px 8px;">
         <div style="font-size:11px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#34d399;margin-bottom:4px;">Verified Daily Winners</div>
-        <h2 style="margin:0 0 10px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Last Week’s Best Trades &mdash; Day by Day</h2>
+        <h2 class="mc-white" style="margin:0 0 10px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Last Week’s Best Trades &mdash; Day by Day</h2>
         ${crownHtml}
         ${dayRowsHtml}
       </td></tr>`);
@@ -704,15 +706,15 @@ export function renderWeeklyDigestEmail(
   /* ── 4. Weekly Gainers & Losers ── */
   if (modSet.has('weeklyMovers') && (snap.weeklyMovers.stockGainers.length || snap.weeklyMovers.cryptoGainers.length)) {
     const renderCol = (title: string, rows: WeeklyMoverRow[], accent: string) => `<td style="width:50%;padding:5px;vertical-align:top;">
-      <div style="border:1px solid #223045;border-top:3px solid ${accent};border-radius:10px;padding:12px 13px;background-color:#141b27;">
+      <div class="mc-tile" style="border:1px solid #202d42;border-top:3px solid ${accent};border-radius:10px;padding:12px 13px;background-color:#121926;background-image:linear-gradient(#121926,#121926);">
         <div style="font-size:11.5px;font-weight:800;color:#e2e8f0;margin-bottom:8px;letter-spacing:0.02em;">${esc(title)}</div>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
           ${rows
             .map((r) => {
               const href = r.slug ? `${opts.origin}/asset/${r.slug}/` : `${opts.origin}/markets/`;
               return `<tr>
-                <td style="padding:5px 0;border-top:1px solid #1f2b3e;font-size:13px;"><a href="${href}" style="color:#ffffff;font-weight:700;text-decoration:none;">${esc(r.sym)}</a></td>
-                <td style="padding:5px 0;border-top:1px solid #1f2b3e;font-size:13px;text-align:right;color:${pctColor(r.change7d)};font-weight:700;">${fmtPct(r.change7d)}</td>
+                <td style="padding:5px 0;border-top:1px solid #1e2a3d;font-size:13px;"><a href="${href}" class="mc-white" style="color:#ffffff;font-weight:700;text-decoration:none;">${esc(r.sym)}</a></td>
+                <td style="padding:5px 0;border-top:1px solid #1e2a3d;font-size:13px;text-align:right;color:${pctColor(r.change7d)};font-weight:700;">${fmtPct(r.change7d)}</td>
               </tr>`;
             })
             .join('')}
@@ -723,7 +725,7 @@ export function renderWeeklyDigestEmail(
     sectionsHtml.push(`
       <tr><td style="padding:18px 24px 8px;">
         <div style="font-size:11px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#22c7e8;margin-bottom:4px;">7-Day Movers</div>
-        <h2 style="margin:0 0 8px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Biggest Weekly Winners &amp; Laggards</h2>
+        <h2 class="mc-white" style="margin:0 0 8px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Biggest Weekly Winners &amp; Laggards</h2>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
           <tr>
             ${renderCol('Top Stock Gainers (7d)', snap.weeklyMovers.stockGainers, '#2fd480')}
@@ -741,13 +743,13 @@ export function renderWeeklyDigestEmail(
   if (modSet.has('topNews') && snap.topStories.length) {
     const itemsHtml = snap.topStories
       .map(
-        (s, i) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:${i === snap.topStories.length - 1 ? '0' : '1px solid #1f2b3e'};">
+        (s, i) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:${i === snap.topStories.length - 1 ? '0' : '1px solid #1e2a3d'};">
           <tr>
             <td style="width:28px;padding:11px 10px 11px 0;vertical-align:top;">
-              <span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:999px;background-color:#0e2532;border:1px solid #22c7e8;color:#22c7e8;font-size:11px;font-weight:800;">${i + 1}</span>
+              <span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:999px;background-color:#0b2330;background-image:linear-gradient(#0b2330,#0b2330);border:1px solid #22c7e8;color:#22c7e8;font-size:11px;font-weight:800;">${i + 1}</span>
             </td>
             <td style="padding:10px 0;vertical-align:top;">
-              <a href="${esc(s.url)}" style="color:#f8fafc;font-weight:700;font-size:14px;text-decoration:none;line-height:1.45;">${esc(s.title)}</a>
+              <a href="${esc(s.url)}" class="mc-white" style="color:#f8fafc;font-weight:700;font-size:14px;text-decoration:none;line-height:1.45;">${esc(s.title)}</a>
               <div style="font-size:12px;color:#94a3b8;margin-top:4px;">${esc(s.source)} &nbsp;&middot;&nbsp; <span style="color:#fbbf24;font-weight:700;">Heat ${s.heat}/100</span></div>
             </td>
           </tr>
@@ -758,8 +760,8 @@ export function renderWeeklyDigestEmail(
     sectionsHtml.push(`
       <tr><td style="padding:18px 24px 8px;">
         <div style="font-size:11px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#22c7e8;margin-bottom:4px;">News Leaderboard</div>
-        <h2 style="margin:0 0 8px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Top 5 Financial Stories of the Week</h2>
-        <div style="border:1px solid #223045;border-radius:10px;padding:4px 15px;background-color:#141b27;">${itemsHtml}</div>
+        <h2 class="mc-white" style="margin:0 0 8px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Top 5 Financial Stories of the Week</h2>
+        <div class="mc-tile" style="border:1px solid #202d42;border-radius:10px;padding:4px 15px;background-color:#121926;background-image:linear-gradient(#121926,#121926);">${itemsHtml}</div>
         <div style="margin-top:9px;font-size:12.5px;"><a href="${opts.origin}/news/" style="color:#22c7e8;font-weight:700;text-decoration:none;">Explore the full Past-Week News Leaderboard &rarr;</a></div>
       </td></tr>`);
 
@@ -780,8 +782,8 @@ export function renderWeeklyDigestEmail(
     sectionsHtml.push(`
       <tr><td style="padding:18px 24px 8px;">
         <div style="font-size:11px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#fbbf24;margin-bottom:4px;">Dates Ahead</div>
-        <h2 style="margin:0 0 8px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Upcoming Market Calendar</h2>
-        <div style="border:1px solid #473617;border-left:4px solid #f5b942;border-radius:10px;padding:6px 15px;background-color:#1a150b;">${calRows}</div>
+        <h2 class="mc-white" style="margin:0 0 8px;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.015em;">Upcoming Market Calendar</h2>
+        <div class="mc-amber" style="border:1px solid #473617;border-left:4px solid #f5b942;border-radius:10px;padding:6px 15px;background-color:#1a150b;background-image:linear-gradient(#1a150b,#1a150b);">${calRows}</div>
       </td></tr>`);
   }
 
@@ -790,14 +792,14 @@ export function renderWeeklyDigestEmail(
     const a = snap.academy;
     sectionsHtml.push(`
       <tr><td style="padding:18px 24px 12px;">
-        <div style="border:1px solid #164e63;border-left:4px solid #22c7e8;border-radius:12px;padding:18px 18px 16px;background-color:#0b1e29;">
+        <div class="mc-teal" style="border:1px solid #164e63;border-left:4px solid #22c7e8;border-radius:12px;padding:18px 18px 16px;background-color:#0a1d28;background-image:linear-gradient(#0a1d28,#0a1d28);">
           <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#22c7e8;">Investing Academy &middot; Stage ${a.stage} (${esc(a.courseTitle)})</div>
-          <h3 style="margin:6px 0 7px;font-size:17px;font-weight:800;color:#ffffff;">${esc(a.lessonTitle)}</h3>
+          <h3 class="mc-white" style="margin:6px 0 7px;font-size:17px;font-weight:800;color:#ffffff;">${esc(a.lessonTitle)}</h3>
           <p style="margin:0 0 11px;font-size:13.5px;line-height:1.55;color:#cbd5e1;">${esc(a.summary)}</p>
           <ul style="margin:0 0 14px;padding-left:18px;font-size:13px;line-height:1.55;color:#e2e8f0;">
             ${a.takeaways.map((t) => `<li style="margin-bottom:5px;">${esc(t)}</li>`).join('')}
           </ul>
-          <a href="${opts.origin}${a.href}" style="display:inline-block;padding:10px 18px;border-radius:8px;background-color:#22c7e8;color:#06080c;font-weight:800;font-size:13px;text-decoration:none;">Read free ${a.minutes}-min lesson &rarr;</a>
+          <a href="${opts.origin}${a.href}" style="display:inline-block;padding:10px 18px;border-radius:8px;background-color:#22c7e8;background-image:linear-gradient(90deg,#22c7e8,#2ec4b6);color:#06080c;font-weight:800;font-size:13px;text-decoration:none;">Read free ${a.minutes}-min lesson &rarr;</a>
         </div>
       </td></tr>`);
   }
@@ -813,18 +815,26 @@ export function renderWeeklyDigestEmail(
 <style>
   :root { color-scheme: dark; supported-color-schemes: dark; }
   body, table, td { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+  [data-ogsb] .mc-shell { background-color: #0c111b !important; }
+  [data-ogsb] .mc-hf { background-color: #070b12 !important; }
+  [data-ogsb] .mc-tile { background-color: #121926 !important; }
+  [data-ogsb] .mc-pulse { background-color: #0e1624 !important; }
+  [data-ogsb] .mc-emerald { background-color: #08261c !important; }
+  [data-ogsb] .mc-amber { background-color: #1a150b !important; }
+  [data-ogsb] .mc-teal { background-color: #0a1d28 !important; }
+  [data-ogsc] .mc-white { color: #ffffff !important; }
 </style>
 </head>
-<body bgcolor="#080a0f" style="margin:0;padding:0;background-color:#080a0f;color:#eef1f6;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#080a0f" style="background-color:#080a0f;padding:24px 10px;">
+<body style="margin:0;padding:0;background-color:${opts.isPreview ? '#080a0f' : 'transparent'};color:#eef1f6;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${opts.isPreview ? '#080a0f' : 'transparent'};padding:16px 8px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0f141d" style="max-width:640px;background-color:#0f141d;border-radius:16px;overflow:hidden;border:1px solid #1f2b3e;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="mc-shell" style="max-width:640px;background-color:#0c111b;background-image:linear-gradient(#0c111b,#0c111b);border-radius:16px;overflow:hidden;border:1px solid #1f2b3e;">
           <tr>
             <td style="height:4px;font-size:0;line-height:0;background-color:#22c7e8;background-image:linear-gradient(90deg,#22c7e8 0%,#2ec4b6 55%,#2fd480 100%);">&nbsp;</td>
           </tr>
           <tr>
-            <td bgcolor="#090d14" style="background-color:#090d14;padding:20px 24px;border-bottom:1px solid #1b2434;">
+            <td class="mc-hf" style="background-color:#070b12;background-image:linear-gradient(#070b12,#070b12);padding:20px 24px;border-bottom:1px solid #1b2434;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td style="vertical-align:middle;">
@@ -836,7 +846,7 @@ export function renderWeeklyDigestEmail(
                           </td>
                           <td style="vertical-align:middle;">
                             <div style="font-size:21px;font-weight:800;font-style:italic;letter-spacing:-0.025em;line-height:1;">
-                              <span style="color:#22c7e8;">Market</span><span style="color:#ffffff;">Check</span>
+                              <span style="color:#22c7e8;">Market</span><span class="mc-white" style="color:#ffffff;">Check</span>
                             </div>
                             <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Weekly Market Digest &middot; ${esc(snap.weekRangeLabel)}</div>
                           </td>
@@ -845,7 +855,7 @@ export function renderWeeklyDigestEmail(
                     </a>
                   </td>
                   <td style="text-align:right;vertical-align:middle;">
-                    <a href="${opts.origin}/" style="display:inline-block;padding:8px 14px;border-radius:8px;background-color:#0e2532;color:#22c7e8;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #1e6078;">Live Dashboard &rarr;</a>
+                    <a href="${opts.origin}/" style="display:inline-block;padding:8px 14px;border-radius:8px;background-color:#0b2330;background-image:linear-gradient(#0b2330,#0b2330);color:#22c7e8;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #1e6078;">Live Dashboard &rarr;</a>
                   </td>
                 </tr>
               </table>
@@ -855,9 +865,9 @@ export function renderWeeklyDigestEmail(
           ${sectionsHtml.join('')}
 
           <tr>
-            <td bgcolor="#090d14" style="padding:24px 24px 28px;border-top:1px solid #1b2434;background-color:#090d14;">
+            <td class="mc-hf" style="padding:24px 24px 28px;border-top:1px solid #1b2434;background-color:#070b12;background-image:linear-gradient(#070b12,#070b12);">
               <div style="text-align:center;margin-bottom:14px;">
-                <a href="${esc(opts.prefsUrl)}" style="display:inline-block;padding:9px 16px;border-radius:8px;background-color:#122436;border:1px solid #22c7e8;color:#e0f2fe;font-size:12.5px;font-weight:700;text-decoration:none;margin:4px;">Customize my 10 assets &amp; sections</a>
+                <a href="${esc(opts.prefsUrl)}" style="display:inline-block;padding:9px 16px;border-radius:8px;background-color:#0d2334;background-image:linear-gradient(#0d2334,#0d2334);border:1px solid #22c7e8;color:#e0f2fe;font-size:12.5px;font-weight:700;text-decoration:none;margin:4px;">Customize my 10 assets &amp; sections</a>
                 <a href="${esc(opts.unsubscribeUrl)}" style="display:inline-block;padding:9px 14px;border-radius:8px;color:#cbd5e1;font-size:12.5px;font-weight:500;text-decoration:underline;margin:4px;">1-click Unsubscribe</a>
               </div>
               <p style="margin:0;font-size:11.5px;line-height:1.6;color:#94a3b8;text-align:center;">
@@ -898,21 +908,26 @@ export function renderConfirmationEmail(params: {
 <meta name="color-scheme" content="dark" />
 <meta name="supported-color-schemes" content="dark" />
 <title>${subject}</title>
+<style>
+  [data-ogsb] .mc-shell { background-color: #0c111b !important; }
+  [data-ogsb] .mc-hf { background-color: #070b12 !important; }
+  [data-ogsc] .mc-white { color: #ffffff !important; }
+</style>
 </head>
-<body bgcolor="#080a0f" style="margin:0;padding:24px 12px;background-color:#080a0f;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#eef1f6;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0f141d" style="max-width:540px;margin:0 auto;background-color:#0f141d;border-radius:16px;overflow:hidden;border:1px solid #1f2b3e;">
+<body style="margin:0;padding:18px 10px;background-color:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#eef1f6;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="mc-shell" style="max-width:540px;margin:0 auto;background-color:#0c111b;background-image:linear-gradient(#0c111b,#0c111b);border-radius:16px;overflow:hidden;border:1px solid #1f2b3e;">
     <tr>
       <td style="height:4px;font-size:0;line-height:0;background-color:#22c7e8;background-image:linear-gradient(90deg,#22c7e8 0%,#2ec4b6 55%,#2fd480 100%);">&nbsp;</td>
     </tr>
     <tr>
-      <td bgcolor="#090d14" style="background-color:#090d14;padding:20px 24px;border-bottom:1px solid #1b2434;">
+      <td class="mc-hf" style="background-color:#070b12;background-image:linear-gradient(#070b12,#070b12);padding:20px 24px;border-bottom:1px solid #1b2434;">
         <table role="presentation" cellpadding="0" cellspacing="0">
           <tr>
             <td style="vertical-align:middle;padding-right:10px;">
               <img src="${params.origin}/brand-mark.png" width="30" height="32" alt="Market Check" style="display:block;border:0;width:30px;height:32px;" />
             </td>
             <td style="vertical-align:middle;font-size:20px;font-weight:800;font-style:italic;letter-spacing:-0.025em;">
-              <span style="color:#22c7e8;">Market</span><span style="color:#ffffff;">Check</span>
+              <span style="color:#22c7e8;">Market</span><span class="mc-white" style="color:#ffffff;">Check</span>
             </td>
           </tr>
         </table>
@@ -920,13 +935,13 @@ export function renderConfirmationEmail(params: {
     </tr>
     <tr>
       <td style="padding:26px 24px;">
-        <h1 style="margin:0 0 10px;font-size:21px;font-weight:800;color:#ffffff;">One click to confirm your Weekly Digest</h1>
+        <h1 class="mc-white" style="margin:0 0 10px;font-size:21px;font-weight:800;color:#ffffff;">One click to confirm your Weekly Digest</h1>
         <p style="margin:0 0 16px;font-size:14.5px;line-height:1.65;color:#cbd5e1;">
-          You selected <strong style="color:#ffffff;">${params.assetsCount} ${params.assetsCount === 1 ? 'asset' : 'assets'}</strong> (<span style="color:#7dd3fc;">${esc(symList)}</span>) plus <strong style="color:#ffffff;">${params.modulesCount} weekly briefing ${params.modulesCount === 1 ? 'section' : 'sections'}</strong>.
+          You selected <strong class="mc-white" style="color:#ffffff;">${params.assetsCount} ${params.assetsCount === 1 ? 'asset' : 'assets'}</strong> (<span style="color:#7dd3fc;">${esc(symList)}</span>) plus <strong class="mc-white" style="color:#ffffff;">${params.modulesCount} weekly briefing ${params.modulesCount === 1 ? 'section' : 'sections'}</strong>.
           Confirm your email below to start receiving your personalized digest every Monday morning before U.S. markets open.
         </p>
         <p style="margin:22px 0;">
-          <a href="${esc(params.confirmUrl)}" style="display:inline-block;padding:12px 24px;border-radius:9px;background-color:#22c7e8;color:#06080c;font-weight:800;font-size:14.5px;text-decoration:none;">Confirm my Weekly Digest</a>
+          <a href="${esc(params.confirmUrl)}" style="display:inline-block;padding:12px 24px;border-radius:9px;background-color:#22c7e8;background-image:linear-gradient(90deg,#22c7e8,#2ec4b6);color:#06080c;font-weight:800;font-size:14.5px;text-decoration:none;">Confirm my Weekly Digest</a>
         </p>
         <p style="margin:0;font-size:12.5px;line-height:1.6;color:#94a3b8;">
           You can change your 10 assets, toggle sections, or unsubscribe in 1 click anytime. If you did not request this, simply ignore this email.
