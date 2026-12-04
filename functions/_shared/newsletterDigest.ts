@@ -152,7 +152,7 @@ function shortDayLabel(isoDay: string): string {
 
 function last7DayKeys(now = Date.now()): string[] {
   const keys: string[] = [];
-  for (let i = 1; i <= 7; i++) {
+  for (let i = 0; i <= 7; i++) {
     const dt = new Date(now - i * 86_400_000);
     keys.push(dt.toISOString().slice(0, 10));
   }
@@ -214,13 +214,13 @@ async function readDailyBestTrades(kv: KvLike | undefined, now: number): Promise
         try {
           const g = JSON.parse(raw) as BestGroup;
           const top = g.items?.[0];
-          if (!top || !Number.isFinite(top.pct)) return null;
+          if (!top || !Number.isFinite(top.change)) return null;
           return {
             sym: top.sym,
             name: top.name,
-            pct: top.pct,
-            open: top.open,
-            close: top.close,
+            pct: top.change,
+            open: top.from,
+            close: top.to,
           };
         } catch {
           return null;
@@ -413,20 +413,21 @@ async function loadFreshWeeklySnapshot(
     kind: 'crypto',
   });
 
-  // Aggregate & dedupe Past-Week ranked stories
+  // Aggregate & dedupe Past-Week ranked stories (BoardStory uses .link)
   const seenUrls = new Set<string>();
   const allWeekStories: DigestNewsItem[] = [];
   for (const b of newsBoards) {
     for (const s of b.stories ?? []) {
-      if (!s.url || seenUrls.has(s.url)) continue;
-      seenUrls.add(s.url);
+      const link = s.link;
+      if (!link || seenUrls.has(link)) continue;
+      seenUrls.add(link);
       allWeekStories.push({
         title: s.title,
-        url: s.url,
+        url: link,
         source: s.source || 'Financial News',
         heat: Math.round(s.heat ?? 0),
         topic: b.topic,
-        publishedAt: s.publishedAt,
+        publishedAt: s.publishedAt ?? undefined,
       });
     }
   }
@@ -468,7 +469,7 @@ export async function getWeeklyDigestSnapshot(
   forceFresh = false,
 ): Promise<WeeklyDigestSnapshot> {
   if (forceFresh) return loadFreshWeeklySnapshot(env, origin, waitUntil);
-  const hit = await cached<WeeklyDigestSnapshot>('nl:snapshot:v1', {
+  const hit = await cached<WeeklyDigestSnapshot>('nl:snapshot:v2', {
     freshMs: 10 * 60_000,
     keepSec: 3600,
     retryMs: 60_000,
