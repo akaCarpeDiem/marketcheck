@@ -6,6 +6,7 @@
  */
 import { avatar, lookup, priceText, refFromYahoo, stockLogo, type AssetRef } from '../data/assets';
 import { dailyHistory, type DailyRange } from '../data/history';
+import { trackEvent } from '../lib/analytics';
 import { compoundSchedule, feeDragComparison, simulateBacktest } from '../lib/calculators';
 import { esc, on, render } from '../lib/dom';
 import { dir, money, pct, quantity, signedMoney } from '../lib/format';
@@ -381,11 +382,21 @@ export const toolsView: View = {
       );
     }
 
+    let calcTrackTimer: ReturnType<typeof setTimeout> | undefined;
+    const trackCalc = (toolName: ToolTab, action: string, immediate = false) => {
+      clearTimeout(calcTrackTimer);
+      const fire = () => trackEvent('calculator_run', { tool: toolName, action });
+      if (immediate) fire();
+      else calcTrackTimer = setTimeout(fire, 800);
+    };
+    scope.add(() => clearTimeout(calcTrackTimer));
+
     scope.add(
       on(el, 'click', '[data-tab]', (_e, b) => {
         tab = b.dataset.tab as ToolTab;
         paintTabs();
         syncUrl();
+        trackCalc(tab, 'tab', true);
         if (tab === 'dca') void runDca();
         else if (tab === 'compound') paintCompound();
         else paintFees();
@@ -393,11 +404,13 @@ export const toolsView: View = {
       on(el, 'click', '[data-quick]', (_e, b) => {
         dcaQuery = b.dataset.quick!;
         syncUrl();
+        trackCalc('dca', 'quick_asset', true);
         void runDca();
       }),
       on(el, 'click', '[data-dca-range]', (_e, b) => {
         dcaRange = b.dataset.dcaRange as DailyRange;
         syncUrl();
+        trackCalc('dca', 'range', true);
         void runDca();
       }),
       on(el, 'click', '[data-dca="pick"]', () => {
@@ -406,12 +419,14 @@ export const toolsView: View = {
           pick: (ref) => {
             dcaQuery = assetQuery(ref);
             syncUrl();
+            trackCalc('dca', 'search_asset', true);
             void runDca();
           },
         });
       }),
       on(el, 'click', '[data-dca="share"]', () => {
         syncUrl();
+        trackCalc('dca', 'share', true);
         navigator.clipboard?.writeText(location.href).then(
           () => toast('Backtest link copied.', 'good'),
           () => toast(location.href),
@@ -424,11 +439,13 @@ export const toolsView: View = {
         else if (key === 'mo') dcaMonthly = Math.max(0, Number(val) || 0);
         else if (key === 'bench') dcaBench = val;
         syncUrl();
+        trackCalc('dca', 'input');
         void runDca();
       }),
       on(el, 'change', '[data-dca-in="bench"]', (_e, sel) => {
         dcaBench = (sel as HTMLSelectElement).value;
         syncUrl();
+        trackCalc('dca', 'benchmark', true);
         void runDca();
       }),
       on(el, 'input', '[data-cmp-in]', (_e, inp) => {
@@ -440,6 +457,7 @@ export const toolsView: View = {
         else if (key === 'rate') cmpRate = Math.max(-10, Math.min(40, v));
         else if (key === 'inf') cmpInf = Math.max(0, Math.min(20, v));
         else if (key === 'years') cmpYears = Math.max(1, Math.min(50, Math.round(v)));
+        trackCalc('compound', 'input');
         paintCompound();
       }),
       on(el, 'input', '[data-fee-in]', (_e, inp) => {
@@ -452,6 +470,7 @@ export const toolsView: View = {
         else if (key === 'low') feeLow = Math.max(0, Math.min(5, v));
         else if (key === 'high') feeHigh = Math.max(0, Math.min(5, v));
         else if (key === 'years') feeYears = Math.max(1, Math.min(50, Math.round(v)));
+        trackCalc('fees', 'input');
         paintFees();
       }),
     );

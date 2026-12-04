@@ -23,6 +23,7 @@ import {
   type Holding,
   type UserData,
 } from '../../functions/_shared/userData';
+import { trackEvent } from '../lib/analytics';
 import { ApiError, getJson, sendJson } from '../lib/api';
 import { readJson, remove, writeJson } from '../lib/storage';
 import { signal } from '../lib/store';
@@ -102,7 +103,7 @@ function merge(mine: UserData, theirs: UserData): UserData {
 }
 
 /** Ask the server who this is and load their saved state. */
-export async function bootstrap(): Promise<void> {
+export async function bootstrap(opts?: { loginMethod?: string }): Promise<void> {
   // Paint from the last known account state straight away, then confirm.
   const cache = readJson<(Bootstrap & { data: UserData }) | null>(CACHE_KEY, null);
   if (cache?.user) {
@@ -127,6 +128,7 @@ export async function bootstrap(): Promise<void> {
         data.set(server);
       }
       serverUpdatedAt = normalizeUserData(b.data).updatedAt;
+      if (!cache?.user) trackEvent('login', { method: opts?.loginMethod ?? 'oauth' });
       writeJson(CACHE_KEY, { ...b, data: data.get() });
     } else {
       remove(CACHE_KEY);
@@ -280,6 +282,7 @@ export function toggleWatch(ref: AssetRef): boolean | 'full' {
     } else {
       d.watchlist.push({ ...ref });
       result = true;
+      trackEvent('portfolio_add', { item_type: 'watchlist', asset_kind: ref.kind });
     }
   });
   return result;
@@ -287,6 +290,7 @@ export function toggleWatch(ref: AssetRef): boolean | 'full' {
 
 export function addHolding(ref: AssetRef, qty: number, cost: number | null): boolean {
   if (!(qty > 0) || data.get().holdings.length >= MAX_HOLDINGS) return false;
+  trackEvent('portfolio_add', { item_type: 'holding', asset_kind: ref.kind });
   change((d) => {
     const existing = d.holdings.find((h) => h.ref.key === ref.key);
     if (existing) {
@@ -424,7 +428,7 @@ export async function verifyCode(email: string, code: string): Promise<MagicResu
   try {
     const res = await sendJson<{ user?: AuthUser }>('/api/auth/magic/verify', 'POST', { email, code });
     if (!res.user) return { ok: false, error: 'invalid' };
-    await bootstrap();
+    await bootstrap({ loginMethod: 'email_code' });
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof ApiError ? e.message : 'network' };

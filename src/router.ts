@@ -1,4 +1,5 @@
 /** Client-side navigation between the app's pages. Text pages are normal page loads. */
+import { trackPageView } from './lib/analytics';
 import { reducedMotion } from './lib/dom';
 import { signal } from './lib/store';
 import { assetEntryBySlug, compareEntryBySlug } from './site/catalog';
@@ -76,6 +77,7 @@ function titleForLocation(view: ViewId, pathname: string): string {
 }
 
 function show(view: ViewId, restoreScroll: number | null): void {
+  const isSpaTransition = currentView.get() !== null;
   const swap = () => {
     dispose?.();
     dispose = null;
@@ -91,6 +93,7 @@ function show(view: ViewId, restoreScroll: number | null): void {
     document
       .querySelector('link[rel="canonical"]')
       ?.setAttribute('href', `https://marketcheck.money${normPath}`);
+    if (isSpaTransition) trackPageView(normPath + location.search, document.title);
     dispose = loaders[view]().mount(host);
     window.scrollTo(0, restoreScroll ?? 0);
   };

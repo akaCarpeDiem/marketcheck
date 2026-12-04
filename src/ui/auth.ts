@@ -1,5 +1,6 @@
 /** The sign-in dialog: Google, Microsoft, or a six-digit code by email. */
 import { GOOGLE_LOGIN, MICROSOFT_LOGIN, magicErrorText, requestCode, verifyCode } from '../data/user';
+import { trackEvent } from '../lib/analytics';
 import { html, raw } from '../lib/dom';
 import { GOOGLE_MARK, MICROSOFT_MARK, icon } from '../lib/icons';
 import { logoMark } from '../lib/icons';
@@ -20,8 +21,8 @@ function body(): string {
       <p>Sign in to choose your own tiles and panels, and to keep your watchlist and portfolio on every device.</p>
     </div>
     <div class="auth-providers">
-      <a class="btn btn-wide btn-outline" href="${GOOGLE_LOGIN}">${raw(GOOGLE_MARK)}<span>Continue with Google</span></a>
-      <a class="btn btn-wide btn-outline" href="${MICROSOFT_LOGIN}">${raw(MICROSOFT_MARK)}<span>Continue with Microsoft</span></a>
+      <a class="btn btn-wide btn-outline" href="${GOOGLE_LOGIN}" data-auth-provider="google">${raw(GOOGLE_MARK)}<span>Continue with Google</span></a>
+      <a class="btn btn-wide btn-outline" href="${MICROSOFT_LOGIN}" data-auth-provider="microsoft">${raw(MICROSOFT_MARK)}<span>Continue with Microsoft</span></a>
     </div>
     <div class="auth-or"><span>or use your email</span></div>
     <form class="auth-form" data-auth-form novalidate>
@@ -119,6 +120,8 @@ export function openAuth(note?: string): void {
     void submit(ev.target as HTMLFormElement);
   });
   current.panel.addEventListener('click', (ev) => {
+    const prov = (ev.target as Element).closest<HTMLElement>('[data-auth-provider]')?.dataset.authProvider;
+    if (prov) trackEvent('login_start', { method: prov });
     if ((ev.target as Element).closest('[data-auth-restart]')) {
       ui.phase = 'idle';
       ui.code = '';

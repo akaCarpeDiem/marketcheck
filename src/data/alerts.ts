@@ -4,6 +4,7 @@
  */
 import { lookup, priceText, type AssetRef } from './assets';
 import { crypto, equities, quotes, wantQuotes } from './market';
+import { trackEvent } from '../lib/analytics';
 import { readJson, writeJson } from '../lib/storage';
 import { signal } from '../lib/store';
 import { toast } from '../ui/toast';
@@ -46,6 +47,7 @@ export function addAlert(ref: AssetRef, dir: 'above' | 'below', target: number):
   };
   persist([item, ...alerts.get()]);
   syncAlertQuotes();
+  trackEvent('portfolio_add', { item_type: 'alert', asset_kind: ref.kind });
   return true;
 }
 

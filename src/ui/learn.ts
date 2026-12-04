@@ -4,6 +4,7 @@
  * under `mc-learn-v1` (no account required).
  */
 import { ALL_QUIZZES, COURSES, TOTAL_LESSONS, lessonKey } from '../content/learn/index';
+import { trackEvent } from '../lib/analytics';
 
 const STORAGE_KEY = 'mc-learn-v1';
 
@@ -196,8 +197,15 @@ function mountLessonToggle(root: HTMLElement): void {
     if (!key) return;
     const prog = loadProgress();
     const idx = prog.lessons.indexOf(key);
-    if (idx >= 0) prog.lessons.splice(idx, 1);
-    else prog.lessons.push(key);
+    if (idx >= 0) {
+      prog.lessons.splice(idx, 1);
+    } else {
+      prog.lessons.push(key);
+      trackEvent('lesson_complete', {
+        lesson_key: key,
+        total_completed: prog.lessons.length,
+      });
+    }
     saveProgress(prog);
     syncProgressUI(root, prog);
   });
@@ -314,6 +322,13 @@ function mountQuiz(root: HTMLElement): void {
         prog.quizzes[data.slug] = { score, total, pct, passed };
         saveProgress(prog);
       }
+      trackEvent('quiz_complete', {
+        quiz_slug: data.slug,
+        score,
+        total,
+        pct,
+        passed,
+      });
       syncProgressUI(root, prog);
       render();
       mount!.scrollIntoView({ behavior: 'smooth', block: 'start' });
