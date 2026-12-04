@@ -563,19 +563,26 @@ export function renderWeeklyDigestEmail(
     const row1 = cells.slice(0, 3).join('');
     const row2 = cells.slice(3, 6).join('');
 
-    const pulseBits: string[] = [];
+    let moodLine = '';
     if (snap.mood) {
       const delta = snap.mood.prevWeek != null ? snap.mood.value - snap.mood.prevWeek : null;
       const deltaTxt = delta != null ? ` (${delta >= 0 ? '+' : ''}${delta} vs last wk)` : '';
       const moodCol = snap.mood.value >= 55 ? '#059669' : snap.mood.value <= 40 ? '#dc2626' : '#d97706';
-      pulseBits.push(`<strong style="color:#0f172a;">Fear &amp; Greed:</strong> <span style="color:${moodCol};font-weight:700;">${snap.mood.value}/100 ${esc(snap.mood.label)}</span><span style="color:#64748b;">${deltaTxt}</span>`);
+      moodLine = `<div style="font-size:14px;line-height:1.45;color:#0f172a;"><strong style="color:#0f172a;">Crypto Fear &amp; Greed:</strong> <span style="color:${moodCol};font-weight:800;">${snap.mood.value}/100 ${esc(snap.mood.label)}</span><span style="color:#64748b;font-size:12.5px;">${deltaTxt}</span></div>`;
     }
+    const breadthBits: string[] = [];
     if (snap.breadth.stocksUpPct != null) {
-      pulseBits.push(`<strong style="color:#0f172a;">Stocks Breadth:</strong> <span style="color:#059669;font-weight:700;">${snap.breadth.stocksUpPct}% up</span>`);
+      breadthBits.push(`<span style="white-space:nowrap;"><strong style="color:#0f172a;">Stocks Breadth (7d):</strong> <span style="color:#059669;font-weight:700;">${snap.breadth.stocksUpPct}% up</span></span>`);
     }
     if (snap.breadth.cryptoUpPct != null) {
-      pulseBits.push(`<strong style="color:#0f172a;">Crypto Breadth:</strong> <span style="color:#0891b2;font-weight:700;">${snap.breadth.cryptoUpPct}% up</span>`);
+      breadthBits.push(`<span style="white-space:nowrap;"><strong style="color:#0f172a;">Crypto Breadth (7d):</strong> <span style="color:#0891b2;font-weight:700;">${snap.breadth.cryptoUpPct}% up</span></span>`);
     }
+    const breadthLine = breadthBits.length
+      ? `<div style="font-size:12.5px;line-height:1.5;color:#334155;${moodLine ? 'margin-top:6px;' : ''}">${breadthBits.join(' &nbsp;&middot;&nbsp; ')}</div>`
+      : '';
+    const pulseHtml = moodLine || breadthLine
+      ? `<div style="margin-top:10px;padding:13px 16px;border-radius:10px;background-color:#ffffff;border:1px solid #dce4ee;border-left:4px solid #0891b2;text-align:center;">${moodLine}${breadthLine}</div>`
+      : '';
 
     sectionsHtml.push(`
       <tr><td style="padding:22px 24px 8px;background-color:#ffffff;">
@@ -585,7 +592,7 @@ export function renderWeeklyDigestEmail(
           <tr>${row1}</tr>
           <tr>${row2}</tr>
         </table>
-        ${pulseBits.length ? `<div style="margin-top:10px;padding:11px 14px;border-radius:10px;background-color:#ffffff;border:1px solid #dce4ee;border-left:4px solid #0891b2;font-size:12.5px;color:#334155;line-height:1.6;">${pulseBits.join(' &nbsp;&middot;&nbsp; ')}</div>` : ''}
+        ${pulseHtml}
       </td></tr>`);
 
     textLines.push('--- MARKET PULSE (7-DAY) ---');
